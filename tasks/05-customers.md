@@ -1,6 +1,6 @@
 # 05. Moduł Customers
 
-Status: pending
+Status: done
 
 ## Zakres
 Dodaj listę, szczegóły i formularz tworzenia klienta oraz API. Na tym etapie dane w pamięci, za interfejsem repozytorium; trwałość w zadaniu 08.
