@@ -24,6 +24,10 @@ npm run dev
 
 Serwer deweloperski Vite: `http://localhost:5173`. Żądania `/api` są proxyowane na `http://localhost:5080` — żeby strona główna pobrała health, backend musi działać.
 
+## Zachowanie i ograniczenia
+
+Przypadki brzegowe routingu modułowego (wyłączony moduł, wejście bezpośrednie, odświeżenie, otwarta karta po zmianie statusu) wraz z instrukcją odtworzenia opisuje `docs/edge-cases.md`.
+
 ## Praca z Claude Code
 Uruchom `claude` w katalogu repozytorium. Przeczytaj `CLAUDE.md` i `tasks/`. Realizuj jedno zadanie naraz: plan, akceptacja, implementacja, weryfikacja. Zadania są w kolejności zależności.
 

@@ -1,6 +1,6 @@
 # 10. Przypadki brzegowe
 
-Status: pending
+Status: done
 
 ## Zakres
 Sprawdź wejście bezpośrednie, odświeżenie, wyłączony moduł i otwartą stronę po zmianie statusu. Udokumentuj zachowanie i ograniczenia.
