@@ -1,3 +1,4 @@
+import { IconUsers } from '@tabler/icons-react'
 import type { FrontendModule } from '../../core/module'
 import CustomerFormPage from './CustomerFormPage'
 import CustomersDetailPage from './CustomersDetailPage'
@@ -15,5 +16,5 @@ export const CustomersModule: FrontendModule = {
       ],
     },
   ],
-  menu: [{ label: 'Klienci', path: '/customers', order: 10 }],
+  menu: [{ label: 'Klienci', path: '/customers', order: 10, icon: IconUsers, group: 'CRM' }],
 }

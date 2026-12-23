@@ -1,6 +1,6 @@
 # 07. Dynamiczne menu
 
-Status: pending
+Status: done
 
 ## Zakres
 Generuj menu z metadanych modułów: etykieta, ikona, ścieżka, kolejność i grupa.

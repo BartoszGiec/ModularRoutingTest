@@ -1,3 +1,4 @@
+import { IconFlask } from '@tabler/icons-react'
 import { Navigate } from 'react-router'
 import type { FrontendModule } from '../../core/module'
 import DemoItemPage from './DemoItemPage'
@@ -15,5 +16,5 @@ export const DemoModule: FrontendModule = {
     },
     { path: '/demo-old', element: <Navigate to="/demo" replace /> },
   ],
-  menu: [{ label: 'Demo', path: '/demo', order: 100 }],
+  menu: [{ label: 'Demo', path: '/demo', order: 100, icon: IconFlask, group: 'System' }],
 }

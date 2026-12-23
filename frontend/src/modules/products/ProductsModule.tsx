@@ -1,3 +1,4 @@
+import { IconPackage } from '@tabler/icons-react'
 import type { FrontendModule } from '../../core/module'
 import ProductFormPage from './ProductFormPage'
 import ProductsDetailPage from './ProductsDetailPage'
@@ -15,5 +16,5 @@ export const ProductsModule: FrontendModule = {
       ],
     },
   ],
-  menu: [{ label: 'Produkty', path: '/products', order: 20 }],
+  menu: [{ label: 'Produkty', path: '/products', order: 20, icon: IconPackage, group: 'CRM' }],
 }
