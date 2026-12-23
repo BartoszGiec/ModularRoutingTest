@@ -1,6 +1,6 @@
 # 08. SQL Server i aktywność modułów
 
-Status: pending
+Status: done
 
 ## Zakres
 Dodaj FluentMigrator, bazę lokalną, migracje Modules, Customers, Products i dane startowe. Zastąp repozytoria pamięciowe trwałym zapisem. GET /api/modules zwraca statusy. Backend blokuje API wyłączonych modułów; frontend filtruje trasy i menu po pobraniu statusów.

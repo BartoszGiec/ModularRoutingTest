@@ -1,5 +1,6 @@
 import type { RouteObject } from 'react-router'
 import { getModules } from './registry'
+import { isModuleEnabled, type ModuleStatuses } from './statuses'
 
 // Routes are mounted at the app root: top-level module paths are absolute,
 // child paths are relative. Pathless routes pass their prefix to children.
@@ -46,8 +47,8 @@ function collectPaths(
   }
 }
 
-export function getMergedModuleRoutes(): RouteObject[] {
-  const modules = getModules()
+export function getMergedModuleRoutes(statuses: ModuleStatuses | null = null): RouteObject[] {
+  const modules = getModules().filter((module) => isModuleEnabled(statuses, module.id))
   const owners = new Map<string, string>()
   for (const module of modules) {
     collectPaths(module.routes, '', module.id, owners)

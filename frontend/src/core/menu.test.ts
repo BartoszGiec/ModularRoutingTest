@@ -72,4 +72,19 @@ describe('getMergedMenuItems', () => {
 
     expect(items.map((item) => item.label)).toEqual(['A', 'B'])
   })
+
+  it('excludes menu of modules disabled in statuses', () => {
+    registerModule(createModule('a', [{ label: 'A', path: '/a', order: 10 }]))
+    registerModule(createModule('b', [{ label: 'B', path: '/b', order: 20 }]))
+
+    const items = getMergedMenuItems(new Map([['b', false]]))
+
+    expect(items.map((item) => item.label)).toEqual(['A'])
+  })
+
+  it('keeps all modules when statuses are null (fail-open)', () => {
+    registerModule(createModule('a', [{ label: 'A', path: '/a', order: 10 }]))
+
+    expect(getMergedMenuItems(null)).toHaveLength(1)
+  })
 })

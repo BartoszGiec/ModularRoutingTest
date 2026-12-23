@@ -1,14 +1,55 @@
+using System.Reflection;
 using Api.Customers;
+using Api.Modules;
 using Api.Products;
+using FluentMigrator.Runner;
+using Microsoft.Data.SqlClient;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddSingleton<ICustomerRepository, InMemoryCustomerRepository>();
-builder.Services.AddSingleton<IProductRepository, InMemoryProductRepository>();
+var connectionString = builder.Configuration.GetConnectionString("ModularRoutingTest")
+    ?? throw new InvalidOperationException(
+        "Connection string 'ModularRoutingTest' is not configured. See README.md (user-secrets).");
+
+builder.Services.AddSingleton<ICustomerRepository>(_ => new SqlCustomerRepository(connectionString));
+builder.Services.AddSingleton<IProductRepository>(_ => new SqlProductRepository(connectionString));
+builder.Services.AddSingleton<IModuleStatusRepository>(_ => new SqlModuleStatusRepository(connectionString));
+
+builder.Services.AddFluentMigratorCore()
+    .ConfigureRunner(runnerBuilder => runnerBuilder
+        .AddSqlServer()
+        .WithGlobalConnectionString(connectionString)
+        .ScanIn(Assembly.GetExecutingAssembly()).For.Migrations());
 
 var app = builder.Build();
 
+EnsureDatabaseExists(connectionString);
+
+using (var scope = app.Services.CreateScope())
+{
+    var migrationRunner = scope.ServiceProvider.GetRequiredService<IMigrationRunner>();
+    migrationRunner.MigrateUp();
+}
+
+var moduleStatusRepository = app.Services.GetRequiredService<IModuleStatusRepository>();
+
+app.Use(async (context, next) =>
+{
+    var moduleId = GetBlockedModuleId(context.Request.Path);
+    if (moduleId != null && !moduleStatusRepository.IsEnabled(moduleId))
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        await context.Response.WriteAsJsonAsync(new { error = $"Module '{moduleId}' is disabled" });
+        return;
+    }
+
+    await next();
+});
+
 app.MapGet("/api/health", () => Results.Json(new { status = "ok" }));
+
+app.MapGet("/api/modules", (IModuleStatusRepository repository) =>
+    Results.Json(repository.GetAll()));
 
 app.MapGet("/api/customers", (ICustomerRepository repository) =>
     Results.Json(repository.GetAll()));
@@ -49,6 +90,34 @@ app.MapPost("/api/products", (IProductRepository repository, CreateProductReques
 });
 
 app.Run();
+
+// FluentMigrator does not create a missing database; connect to master and create it.
+static void EnsureDatabaseExists(string connectionString)
+{
+    var databaseName = new SqlConnectionStringBuilder(connectionString).InitialCatalog;
+    var masterConnectionString = new SqlConnectionStringBuilder(connectionString)
+    {
+        InitialCatalog = "master",
+    }.ConnectionString;
+
+    using var connection = new SqlConnection(masterConnectionString);
+    using var command = connection.CreateCommand();
+    command.CommandText = $"IF DB_ID(N'{databaseName}') IS NULL CREATE DATABASE [{databaseName}];";
+    connection.Open();
+    command.ExecuteNonQuery();
+}
+
+// Maps /api/{module}/... to the module id for endpoints guarded by the Modules table.
+static string? GetBlockedModuleId(PathString path)
+{
+    var segments = path.Value?.Split('/', StringSplitOptions.RemoveEmptyEntries);
+    if (segments is { Length: >= 2 } && segments[0] == "api")
+    {
+        return segments[1] is "customers" or "products" ? segments[1] : null;
+    }
+
+    return null;
+}
 
 record CreateCustomerRequest(string Name, string Email);
 

@@ -59,4 +59,20 @@ describe('getMergedModuleRoutes', () => {
 
     expect(getMergedModuleRoutes()[0]).toBe(redirectRoute)
   })
+
+  it('excludes routes of modules disabled in statuses', () => {
+    registerModule(createModule('alpha', [{ path: '/alpha', element: null }]))
+    registerModule(createModule('beta', [{ path: '/beta', element: null }]))
+
+    const routes = getMergedModuleRoutes(new Map([['beta', false]]))
+
+    expect(routes).toEqual([{ path: '/alpha', element: null }])
+  })
+
+  it('keeps all modules when statuses are null (fail-open)', () => {
+    registerModule(createModule('alpha', [{ path: '/alpha', element: null }]))
+    registerModule(createModule('beta', [{ path: '/beta', element: null }]))
+
+    expect(getMergedModuleRoutes(null)).toEqual(getMergedModuleRoutes())
+  })
 })

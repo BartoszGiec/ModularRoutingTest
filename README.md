@@ -3,15 +3,16 @@
 Prototyp routingu modułowego dla Modular CRM. ASP.NET Core (.NET 10), SQL Server, React + TypeScript + Vite, React Router, Mantine, FluentMigrator. Moduły frontendu są rejestrowane w kodzie przy buildzie; baza steruje ich aktywnością, nie dostarcza kodu JS.
 
 ## Start
-Wymagania: .NET SDK 10, Node.js 24 LTS (lub zgodna wersja), npm, Git. Lokalny SQL Server będzie potrzebny od zadania 08. Nie wpisuj haseł do repozytorium.
+Wymagania: .NET SDK 10, Node.js 24 LTS (lub zgodna wersja), npm, Git, SQL Server (wystarczy LocalDB, np. instancja `MSSQLLocalDB`). Nie wpisuj haseł do repozytorium.
 
 ### Backend
 
 ```bash
+dotnet user-secrets set "ConnectionStrings:ModularRoutingTest" "Server=(localdb)\MSSQLLocalDB;Database=ModularRoutingTest;Trusted_Connection=True;TrustServerCertificate=True" --project backend/Api
 dotnet run --project backend/Api
 ```
 
-API nasłuchuje na `http://localhost:5080`. Health check: `GET /api/health` → `{"status":"ok"}`.
+Przy starcie FluentMigrator uruchamia migracje i tworzy bazę `ModularRoutingTest`, jeśli nie istnieje. Zamiast user-secrets można użyć zmiennej środowiskowej `ConnectionStrings__ModularRoutingTest`. API nasłuchuje na `http://localhost:5080`. Health check: `GET /api/health` → `{"status":"ok"}`. Stany modułów: `GET /api/modules`; API wyłączonych modułów zwraca 403.
 
 ### Frontend
 
@@ -26,4 +27,4 @@ Serwer deweloperski Vite: `http://localhost:5173`. Żądania `/api` są proxyowa
 ## Praca z Claude Code
 Uruchom `claude` w katalogu repozytorium. Przeczytaj `CLAUDE.md` i `tasks/`. Realizuj jedno zadanie naraz: plan, akceptacja, implementacja, weryfikacja. Zadania są w kolejności zależności.
 
-Opcjonalnie zainstaluj skills: `claude plugin install mattpocock-skills@claude-plugins-official`, następnie w sesji `/setup-mattpocock-skills`. Wybierz lokalne pliki jako tracker. Nie instaluj dwóch kopii skills. Źródło: https://github.com/mattpocock/skills
+Opcjonalnie zainstaluj skills: `claude plugin install mattpocock-skills@claude-plugins-official`, następnie w sesji `/setup-matt-pocock-skills`. Wybierz lokalne pliki jako tracker. Nie instaluj dwóch kopii skills. Źródło: https://github.com/mattpocock/skills

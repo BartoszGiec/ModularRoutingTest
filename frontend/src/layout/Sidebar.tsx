@@ -4,6 +4,7 @@ import { Fragment } from 'react'
 import { NavLink as RouterNavLink } from 'react-router'
 import { getMergedMenuItems } from '../core/menu'
 import type { MenuItem } from '../core/module'
+import { useModuleStatuses } from '../core/statuses'
 
 const dashboardItem: MenuItem = { label: 'Dashboard', path: '/', order: 0, icon: IconHome }
 
@@ -28,7 +29,8 @@ function buildSections(items: MenuItem[]): MenuSection[] {
 }
 
 function Sidebar() {
-  const sections = buildSections([dashboardItem, ...getMergedMenuItems()])
+  const statuses = useModuleStatuses()
+  const sections = buildSections([dashboardItem, ...getMergedMenuItems(statuses)])
 
   return (
     <AppShell.Navbar p="md">

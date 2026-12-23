@@ -1,0 +1,24 @@
+import { createContext, useContext } from 'react'
+
+export type ModuleStatuses = ReadonlyMap<string, boolean>
+
+export const ModuleStatusContext = createContext<ModuleStatuses | null>(null)
+
+export function useModuleStatuses(): ModuleStatuses | null {
+  return useContext(ModuleStatusContext)
+}
+
+// Fail-open: when statuses are unknown (not loaded yet or fetch failed),
+// every module counts as enabled.
+export function isModuleEnabled(statuses: ModuleStatuses | null, moduleId: string): boolean {
+  return statuses?.get(moduleId) ?? true
+}
+
+export async function fetchModuleStatuses(): Promise<ModuleStatuses> {
+  const response = await fetch('/api/modules')
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`)
+  }
+  const data = (await response.json()) as { id: string; isEnabled: boolean }[]
+  return new Map(data.map((module) => [module.id, module.isEnabled]))
+}
