@@ -26,7 +26,7 @@ Serwer deweloperski Vite: `http://localhost:5173`. Żądania `/api` są proxyowa
 
 ## Zachowanie i ograniczenia
 
-Przypadki brzegowe routingu modułowego (wyłączony moduł, wejście bezpośrednie, odświeżenie, otwarta karta po zmianie statusu) wraz z instrukcją odtworzenia opisuje `docs/edge-cases.md`.
+Przypadki brzegowe routingu modułowego (wyłączony moduł, wejście bezpośrednie, odświeżenie, otwarta karta po zmianie statusu) wraz z instrukcją odtworzenia opisuje `docs/edge-cases.md`. Wyniki weryfikacji architektury (testy jednostkowe, integracyjne API, scenariusz trzeciego modułu) oraz wnioski opisuje `docs/verification.md`.
 
 ## Praca z Claude Code
 Uruchom `claude` w katalogu repozytorium. Przeczytaj `CLAUDE.md` i `tasks/`. Realizuj jedno zadanie naraz: plan, akceptacja, implementacja, weryfikacja. Zadania są w kolejności zależności.

@@ -29,4 +29,11 @@ describe('module registry', () => {
     registerModule({ ...testModule, id: 'other-module' })
     expect(getModules()).toHaveLength(2)
   })
+
+  it('returns a snapshot that does not affect the registry when mutated', () => {
+    registerModule(testModule)
+    const modules = getModules()
+    modules.pop()
+    expect(getModules()).toHaveLength(1)
+  })
 })

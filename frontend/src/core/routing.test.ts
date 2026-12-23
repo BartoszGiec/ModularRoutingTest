@@ -75,4 +75,31 @@ describe('getMergedModuleRoutes', () => {
 
     expect(getMergedModuleRoutes(null)).toEqual(getMergedModuleRoutes())
   })
+
+  it('excludes the whole subtree of a disabled module', () => {
+    registerModule(
+      createModule('alpha', [
+        {
+          path: '/alpha',
+          children: [{ index: true, element: null }, { path: 'new', element: null }],
+        },
+      ]),
+    )
+    registerModule(createModule('beta', [{ path: '/beta', element: null }]))
+
+    const routes = getMergedModuleRoutes(new Map([['alpha', false]]))
+
+    expect(routes).toEqual([{ path: '/beta', element: null }])
+  })
+
+  it('detects conflicts through pathless parent prefixes', () => {
+    registerModule(
+      createModule('alpha', [
+        { element: null, children: [{ path: 'shared', element: null }] },
+      ]),
+    )
+    registerModule(createModule('beta', [{ path: '/shared', element: null }]))
+
+    expect(() => getMergedModuleRoutes()).toThrowError(/Route conflict/)
+  })
 })

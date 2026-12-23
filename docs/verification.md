@@ -1,0 +1,54 @@
+# Weryfikacja architektury (zadanie 11)
+
+Wyniki domykającej weryfikacji prototypu routingu modułowego: testy jednostkowe, testy integracyjne API i scenariusz dodania trzeciego modułu. Podstawa: `tasks/11-verification.md`; ograniczenia zachowania: `docs/edge-cases.md`.
+
+## 1. Testy jednostkowe (vitest)
+
+`npm test` — **25/25** (4 pliki):
+
+- `core/registry.test.ts` (4): rejestracja modułu, throw dla duplikatu id, distinct ids, `getModules` zwraca kopię (mutacja nie wpływa na rejestr).
+- `core/routing.test.ts` (10): kolejność scalania, konflikty (ścieżki absolutne, segmenty dynamiczne, zagnieżdżony index), ścieżka statyczna+dynamiczna na tym samym segmencie, trasy redirect bez zmian, wyłączenie modułu usuwa **całe poddrzewo**, konflikt przez prefiks trasy pathless, fail-open.
+- `core/menu.test.ts` (8): pusty rejestr, flatten+sort, kolejność w grupie, bezgrupowe pierwsze, grupy alfabetycznie, remisy → kolejność rejestracji, filtrowanie wyłączonych, fail-open.
+- `core/statuses.test.ts` (3): `isModuleEnabled` — wartość z mapy, nieznany id → `true`, mapa `null` → `true` (kontrakt fail-open).
+
+## 2. Testy integracyjne API
+
+`scripts/api-integration.sh` (Git Bash; izolowana instancja na :5090, osobny build w `%TEMP%`) — **23/23**:
+
+- Endpoints: `health`, `modules`, `customers`, `products` → 200; nieznany id → 404.
+- Walidacje: poprawny POST → 201; brak name/email → 400; ujemna cena → 400.
+- Blokowanie modułu: wyłączony → 403 na GET (kolekcja i pojedynczy zasób) oraz POST; `health`/`modules`/`PATCH /api/modules/{id}` działają; PATCH nieznanego modułu → 404; brak `isEnabled` → 400.
+- Trwałość: znacznikowy wiersz klienta **przetrzymuje restart instancji**; na koniec skrypt przywraca stany modułów i czyści dane testowe (`sqlcmd DELETE`).
+
+## 3. Scenariusz trzeciego modułu (manualny)
+
+Moduł `notes` (trasa `/notes`, pozycja menu „Notatki", grupa CRM) dodany wyłącznie przez:
+
+- dwa nowe pliki: `frontend/src/modules/notes/NotesModule.tsx` i `NotesPage.tsx`;
+- jeden import + `registerModule` w `frontend/src/modules/index.ts` (centralna lista importów dopuszczalna wg CLAUDE.md).
+
+**Zero zmian routera Core** (`App.tsx`, `core/routing.ts`, `core/menu.ts`, `core/registry.ts`) — kryterium akceptacji spełnione.
+
+Pod-scenariusz statusu: moduł frontendowy bez wiersza w tabeli `Modules` jest fail-open (widoczny w menu i routingu, ale nieobecny w Panelu modułów). Do sterowania statusem wymagany jest wiersz:
+
+```sql
+INSERT INTO Modules (Name, IsEnabled) VALUES ('notes', 1);
+```
+
+Po jego dodaniu moduł pojawia się w Panelu modułów; wyłączenie + F5 daje 404 i zniknięcie pozycji z menu.
+
+Zweryfikowano w przeglądarce (2026-12-23): trasa `/notes` renderuje się, pozycja „Notatki" widoczna w menu; wyłączenie w panelu + F5 daje 404 i zniknięcie pozycji z menu; ponowne włączenie przywraca moduł. Po weryfikacji moduł `notes` został usunięty z repozytorium i bazy (scenariusz odtwarzalny wg powyższych kroków).
+
+## Wnioski
+
+1. **Dodanie modułu = nowy folder + jedna linia w `modules/index.ts`.** Router Core nie wymaga edycji; konflikty tras są wykrywane już na etapie budowania listy tras (testy w `routing.test.ts`).
+2. **Baza steruje statusem tylko modułów z wiersza w tabeli `Modules`.** Nowy moduł frontendowy jest widoczny od razu (fail-open dla nieznanych id), ale nie trafi do panelu bez migracji/seedu wiersza.
+3. **Fail-open chroni dostępność** — gdy `/api/modules` jest niedostępny, każdy moduł traktowany jest jako włączony, aż do skutecznego pobrania statusów.
+4. **Backend niezależnie blokuje API wyłączonych modułów** (403) — wyłączenie nie opiera się wyłącznie na filtrowaniu tras po stronie frontendu.
+5. **Zmiana statusu jest trwała** (SQL Server, przetrzymuje restarty) i obowiązuje po odświeżeniu aplikacji — zgodne z decyzjami w CLAUDE.md.
+
+## Ograniczenia weryfikacji
+
+- Skrypt integracyjny wymaga Git Bash, curl, .NET SDK oraz `taskkill`/`netstat` (Windows); `sqlcmd` jest opcjonalny (czyszczenie danych testowych).
+- Scenariusz przeglądarkowy pokrywa ścieżki przychylne; przypadki błędów opisuje `docs/edge-cases.md`.
+- Brak frameworka E2E (np. Playwright) i testów renderowania React — w prototypie: testy jednostkowe logiki + curl + scenariusz manualny.

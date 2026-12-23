@@ -1,6 +1,6 @@
 # 11. Weryfikacja architektury
 
-Status: pending
+Status: done
 
 ## Zakres
 Dodaj testy registry, budowania tras i filtrowania; wykonaj testy integracyjne API i ręczny scenariusz dodania trzeciego modułu. Opisz wnioski.
