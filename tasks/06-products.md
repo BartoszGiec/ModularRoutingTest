@@ -1,6 +1,6 @@
 # 06. Moduł Products
 
-Status: pending
+Status: done
 
 ## Zakres
 Dodaj listę i szczegóły produktów z API, analogicznie do Customers.
