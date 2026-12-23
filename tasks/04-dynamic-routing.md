@@ -1,6 +1,6 @@
 # 04. Dynamiczny routing
 
-Status: pending
+Status: done
 
 ## Zakres
 Buduj konfigurację React Router z registry. Obsłuż parametry, trasy zagnieżdżone, przekierowania i konflikty tras.

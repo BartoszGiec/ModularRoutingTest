@@ -1,4 +1,6 @@
+import { Navigate } from 'react-router'
 import type { FrontendModule } from '../../core/module'
+import DemoItemPage from './DemoItemPage'
 import DemoPage from './DemoPage'
 
 export const DemoModule: FrontendModule = {
@@ -6,8 +8,12 @@ export const DemoModule: FrontendModule = {
   routes: [
     {
       path: '/demo',
-      element: <DemoPage />,
+      children: [
+        { index: true, element: <DemoPage /> },
+        { path: ':itemId', element: <DemoItemPage /> },
+      ],
     },
+    { path: '/demo-old', element: <Navigate to="/demo" replace /> },
   ],
   menu: [{ label: 'Demo', path: '/demo', order: 100 }],
 }
