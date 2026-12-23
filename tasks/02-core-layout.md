@@ -1,6 +1,6 @@
 # 02. Layout Core
 
-Status: pending
+Status: done
 
 ## Zakres
 Dodaj layout z sidebar, header, obszarem treści, dashboard i 404. Na razie statyczny routing.

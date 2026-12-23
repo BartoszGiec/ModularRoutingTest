@@ -1,11 +1,11 @@
-import { Badge, Center, Stack, Text, Title } from '@mantine/core'
+import { Badge, Group, Paper, Stack, Text, Title } from '@mantine/core'
 import { useEffect, useState } from 'react'
 
 type HealthResponse = {
   status: string
 }
 
-function HomePage() {
+function DashboardPage() {
   const [health, setHealth] = useState<HealthResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -24,15 +24,18 @@ function HomePage() {
   }, [])
 
   return (
-    <Center h="100vh">
-      <Stack align="center" gap="md">
-        <Title order={1}>ModularRoutingTest</Title>
-        {error !== null && <Text c="red">Błąd health check: {error}</Text>}
-        {error === null && health === null && <Text>Łączenie z API…</Text>}
-        {health !== null && <Badge color="green">API: {health.status}</Badge>}
-      </Stack>
-    </Center>
+    <Stack gap="md">
+      <Title order={2}>Dashboard</Title>
+      <Paper withBorder p="md">
+        <Group gap="sm">
+          <Text>Status API:</Text>
+          {error !== null && <Badge color="red">błąd: {error}</Badge>}
+          {error === null && health === null && <Badge color="gray">Łączenie…</Badge>}
+          {health !== null && <Badge color="green">{health.status}</Badge>}
+        </Group>
+      </Paper>
+    </Stack>
   )
 }
 
-export default HomePage
+export default DashboardPage
