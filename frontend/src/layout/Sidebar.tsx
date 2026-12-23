@@ -1,5 +1,5 @@
 import { AppShell, Group, Text } from '@mantine/core'
-import { IconHome } from '@tabler/icons-react'
+import { IconHome, IconSettings } from '@tabler/icons-react'
 import { Fragment } from 'react'
 import { NavLink as RouterNavLink } from 'react-router'
 import { getMergedMenuItems } from '../core/menu'
@@ -7,6 +7,7 @@ import type { MenuItem } from '../core/module'
 import { useModuleStatuses } from '../core/statuses'
 
 const dashboardItem: MenuItem = { label: 'Dashboard', path: '/', order: 0, icon: IconHome }
+const adminItem: MenuItem = { label: 'Panel modułów', path: '/modules', order: 10, icon: IconSettings }
 
 type MenuSection = {
   group: string | undefined
@@ -30,7 +31,7 @@ function buildSections(items: MenuItem[]): MenuSection[] {
 
 function Sidebar() {
   const statuses = useModuleStatuses()
-  const sections = buildSections([dashboardItem, ...getMergedMenuItems(statuses)])
+  const sections = buildSections([dashboardItem, adminItem, ...getMergedMenuItems(statuses)])
 
   return (
     <AppShell.Navbar p="md">

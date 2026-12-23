@@ -1,6 +1,6 @@
 # 09. Panel modułów
 
-Status: pending
+Status: done
 
 ## Zakres
 Dodaj stronę Core do zmiany statusu modułów, zapis do DB. Status obowiązuje po odświeżeniu. Nie dodawaj autoryzacji w tym prototypie.

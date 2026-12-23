@@ -5,6 +5,7 @@ import { getMergedModuleRoutes } from './core/routing'
 import { fetchModuleStatuses, ModuleStatusContext, type ModuleStatuses } from './core/statuses'
 import AppLayout from './layout/AppLayout'
 import DashboardPage from './pages/DashboardPage'
+import ModulesAdminPage from './pages/ModulesAdminPage'
 import NotFoundPage from './pages/NotFoundPage'
 
 function App() {
@@ -23,6 +24,7 @@ function App() {
       element: <AppLayout />,
       children: [
         { index: true, element: <DashboardPage /> },
+        { path: '/modules', element: <ModulesAdminPage /> },
         ...getMergedModuleRoutes(statuses),
         { path: '*', element: <NotFoundPage /> },
       ],

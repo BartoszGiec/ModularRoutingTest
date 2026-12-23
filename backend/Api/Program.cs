@@ -51,6 +51,21 @@ app.MapGet("/api/health", () => Results.Json(new { status = "ok" }));
 app.MapGet("/api/modules", (IModuleStatusRepository repository) =>
     Results.Json(repository.GetAll()));
 
+app.MapPatch("/api/modules/{id}", (IModuleStatusRepository repository, string id, UpdateModuleRequest request) =>
+{
+    if (request.IsEnabled is null)
+    {
+        return Results.BadRequest(new { error = "isEnabled is required" });
+    }
+
+    if (!repository.SetEnabled(id, request.IsEnabled.Value))
+    {
+        return Results.NotFound();
+    }
+
+    return Results.Json(new ModuleStatus(id, request.IsEnabled.Value));
+});
+
 app.MapGet("/api/customers", (ICustomerRepository repository) =>
     Results.Json(repository.GetAll()));
 
@@ -122,3 +137,5 @@ static string? GetBlockedModuleId(PathString path)
 record CreateCustomerRequest(string Name, string Email);
 
 record CreateProductRequest(string Name, decimal Price);
+
+record UpdateModuleRequest(bool? IsEnabled);

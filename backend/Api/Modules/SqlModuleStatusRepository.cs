@@ -31,4 +31,16 @@ public class SqlModuleStatusRepository(string connectionString) : IModuleStatusR
         var result = command.ExecuteScalar();
         return result is null || (bool)result;
     }
+
+    public bool SetEnabled(string id, bool isEnabled)
+    {
+        using var connection = new SqlConnection(connectionString);
+        using var command = new SqlCommand(
+            "UPDATE Modules SET IsEnabled = @isEnabled WHERE Name = @name",
+            connection);
+        command.Parameters.AddWithValue("@isEnabled", isEnabled);
+        command.Parameters.AddWithValue("@name", id);
+        connection.Open();
+        return command.ExecuteNonQuery() > 0;
+    }
 }
