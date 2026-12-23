@@ -1,6 +1,6 @@
 # 01. Konfiguracja projektu
 
-Status: pending
+Status: done
 
 ## Zakres
 Utwórz solution .NET 10 i API oraz frontend Vite React TypeScript. Dodaj React Router i Mantine. Skonfiguruj komunikację API przez proxy Vite. SQL i migracje dopiero w zadaniu 08.
