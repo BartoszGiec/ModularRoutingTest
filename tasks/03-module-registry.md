@@ -1,6 +1,6 @@
 # 03. Kontrakt modułów
 
-Status: pending
+Status: done
 
 ## Zakres
 Zdefiniuj typ modułu i centralny registry. Moduł dostarcza identyfikator, trasy i menu. Dodaj minimalny moduł demonstracyjny.
