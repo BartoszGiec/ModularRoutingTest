@@ -29,6 +29,6 @@ Serwer deweloperski Vite: `http://localhost:5173`. Żądania `/api` są proxyowa
 Przypadki brzegowe routingu modułowego (wyłączony moduł, wejście bezpośrednie, odświeżenie, otwarta karta po zmianie statusu) wraz z instrukcją odtworzenia opisuje `docs/edge-cases.md`. Wyniki weryfikacji architektury (testy jednostkowe, integracyjne API, scenariusz trzeciego modułu) oraz wnioski opisuje `docs/verification.md`.
 
 ## Praca z Claude Code
-Uruchom `claude` w katalogu repozytorium. Przeczytaj `CLAUDE.md` i `tasks/`. Realizuj jedno zadanie naraz: plan, akceptacja, implementacja, weryfikacja. Zadania są w kolejności zależności.
+Uruchom `claude` w katalogu repozytorium. Przeczytaj `CLAUDE.md` i `tasks/`. Realizuj jedno zadanie naraz: plan, akceptacja, implementacja, weryfikacja. Zadania pogrupowane są w kamienie milowe (`tasks/milestone_*/`); wewnątrz katalogu zachodzą w kolejności zależności.
 
 Opcjonalnie zainstaluj skills: `claude plugin install mattpocock-skills@claude-plugins-official`, następnie w sesji `/setup-matt-pocock-skills`. Wybierz lokalne pliki jako tracker. Nie instaluj dwóch kopii skills. Źródło: https://github.com/mattpocock/skills

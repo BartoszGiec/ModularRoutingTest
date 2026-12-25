@@ -3,7 +3,7 @@
 Odpowiadaj po polsku, krótko i technicznie. Kod i nazwy identyfikatorów po angielsku.
 
 ## Workflow
-1. Przeczytaj README i wskazany plik tasks/NN-*.md oraz aktualny kod.
+1. Przeczytaj README i wskazany plik zadań (`tasks/milestone_NN/NN-*.md`) oraz aktualny kod. Zadania pogrupowane są w katalogach kamieni milowych (`tasks/milestone_*/`); wewnątrz katalogu kolejność plików wyznacza kolejność zależności.
 2. Przed każdą implementacją zaproponuj plan: zakres, pliki, decyzje, testy i ryzyka. W razie niejasności zapytaj. Zatrzymaj się i czekaj na akceptację użytkownika.
 3. Po akceptacji wykonaj tylko jedno zadanie. Nie przechodź samodzielnie do następnego.
 4. Uruchom odpowiednie testy/build; podaj wyniki i ograniczenia. Zaktualizuj status zadania i README, jeśli zmieniły się instrukcje.
