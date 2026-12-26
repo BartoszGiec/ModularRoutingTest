@@ -4,6 +4,7 @@ using Api.Modules;
 using Api.Products;
 using FluentMigrator.Runner;
 using Microsoft.Data.SqlClient;
+using ModularRouting.Contracts;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -14,6 +15,9 @@ var connectionString = builder.Configuration.GetConnectionString("ModularRouting
 builder.Services.AddSingleton<ICustomerRepository>(_ => new SqlCustomerRepository(connectionString));
 builder.Services.AddSingleton<IProductRepository>(_ => new SqlProductRepository(connectionString));
 builder.Services.AddSingleton<IModuleStatusRepository>(_ => new SqlModuleStatusRepository(connectionString));
+
+var moduleCatalog = new ModuleCatalog();
+builder.Services.AddSingleton(moduleCatalog);
 
 builder.Services.AddFluentMigratorCore()
     .ConfigureRunner(runnerBuilder => runnerBuilder
@@ -35,7 +39,7 @@ var moduleStatusRepository = app.Services.GetRequiredService<IModuleStatusReposi
 
 app.Use(async (context, next) =>
 {
-    var moduleId = GetBlockedModuleId(context.Request.Path);
+    var moduleId = moduleCatalog.GetModuleIdForPath(context.Request.Path);
     if (moduleId != null && !moduleStatusRepository.IsEnabled(moduleId))
     {
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
@@ -66,43 +70,9 @@ app.MapPatch("/api/modules/{id}", (IModuleStatusRepository repository, string id
     return Results.Json(new ModuleStatus(id, request.IsEnabled.Value));
 });
 
-app.MapGet("/api/customers", (ICustomerRepository repository) =>
-    Results.Json(repository.GetAll()));
-
-app.MapGet("/api/customers/{id:int}", (ICustomerRepository repository, int id) =>
-    repository.GetById(id) is Customer customer
-        ? Results.Json(customer)
-        : Results.NotFound());
-
-app.MapPost("/api/customers", (ICustomerRepository repository, CreateCustomerRequest request) =>
-{
-    if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.Email))
-    {
-        return Results.BadRequest(new { error = "Name and email are required" });
-    }
-
-    var customer = repository.Add(request.Name.Trim(), request.Email.Trim());
-    return Results.Created($"/api/customers/{customer.Id}", customer);
-});
-
-app.MapGet("/api/products", (IProductRepository repository) =>
-    Results.Json(repository.GetAll()));
-
-app.MapGet("/api/products/{id:int}", (IProductRepository repository, int id) =>
-    repository.GetById(id) is Product product
-        ? Results.Json(product)
-        : Results.NotFound());
-
-app.MapPost("/api/products", (IProductRepository repository, CreateProductRequest request) =>
-{
-    if (string.IsNullOrWhiteSpace(request.Name) || request.Price <= 0)
-    {
-        return Results.BadRequest(new { error = "Name is required and price must be positive" });
-    }
-
-    var product = repository.Add(request.Name.Trim(), request.Price);
-    return Results.Created($"/api/products/{product.Id}", product);
-});
+// Explicit registration list of built-in modules (plugins join the same catalog in task 04).
+app.MapModuleEndpoints(moduleCatalog, CustomersModule.Descriptor, CustomersModule.MapEndpoints);
+app.MapModuleEndpoints(moduleCatalog, ProductsModule.Descriptor, ProductsModule.MapEndpoints);
 
 app.Run();
 
@@ -121,21 +91,5 @@ static void EnsureDatabaseExists(string connectionString)
     connection.Open();
     command.ExecuteNonQuery();
 }
-
-// Maps /api/{module}/... to the module id for endpoints guarded by the Modules table.
-static string? GetBlockedModuleId(PathString path)
-{
-    var segments = path.Value?.Split('/', StringSplitOptions.RemoveEmptyEntries);
-    if (segments is { Length: >= 2 } && segments[0] == "api")
-    {
-        return segments[1] is "customers" or "products" ? segments[1] : null;
-    }
-
-    return null;
-}
-
-record CreateCustomerRequest(string Name, string Email);
-
-record CreateProductRequest(string Name, decimal Price);
 
 record UpdateModuleRequest(bool? IsEnabled);

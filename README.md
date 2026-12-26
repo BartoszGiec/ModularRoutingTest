@@ -14,6 +14,8 @@ dotnet run --project backend/Api
 
 Przy starcie FluentMigrator uruchamia migracje i tworzy bazę `ModularRoutingTest`, jeśli nie istnieje. Zamiast user-secrets można użyć zmiennej środowiskowej `ConnectionStrings__ModularRoutingTest`. API nasłuchuje na `http://localhost:5080`. Health check: `GET /api/health` → `{"status":"ok"}`. Stany modułów: `GET /api/modules`; API wyłączonych modułów zwraca 403.
 
+Testy backendu: jednostkowe (kontrakt modułów, rejestr) — `dotnet test backend/Api.Tests`; integracyjne API (izolowana instancja na porcie 5090) — `bash scripts/api-integration.sh`.
+
 ### Frontend
 
 ```bash

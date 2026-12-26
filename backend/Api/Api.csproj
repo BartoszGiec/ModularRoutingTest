@@ -12,4 +12,8 @@
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.0-rc.3.26522.148" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="../contracts/ModularRouting.Contracts.csproj" />
+  </ItemGroup>
+
 </Project>
