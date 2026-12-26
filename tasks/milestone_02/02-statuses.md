@@ -44,3 +44,5 @@ Zatwierdzone łaty (decyzja użytkownika: „Napraw A+C+D, potem commit"):
 Nity niepoprawione (odnotowane): duplikacja helpera `enabled(...)` w testach; Sidebar nie konsumuje `coreRoutePaths`; walidacja konfliktów tylko dla modułów aktywnych; nieutrwale scenariusze graniczne (pathless top-level, `/modules/xyz`); komunikat `claimed by modules "core"`; `normalizePath` bez końcowego ukośnika (pre-existing).
 
 Uwaga sequencyjna do zadań 03/07 (architecture-reviewer): po fail-closed moduł FE bez wiersza w `Modules` jest trwale nieaktywny — upsert z decyzji 13 musi wylądować przed dodaniem nowego modułu (Sales).
+
+Decyzja użytkownika (2026-12-26): zadanie 02 zamknięte bez drugiego cyklu review (cycle 1 + łaty A+C+D uznane za wystarczające). Obowiązkowy sekwencyjny proces Post-Implementation Review z CLAUDE.md obowiązuje od kolejnych zadań.
