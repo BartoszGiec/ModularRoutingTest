@@ -14,7 +14,9 @@ dotnet run --project backend/Api
 
 Przy starcie FluentMigrator uruchamia migracje i tworzy bazę `ModularRoutingTest`, jeśli nie istnieje. Zamiast user-secrets można użyć zmiennej środowiskowej `ConnectionStrings__ModularRoutingTest`. API nasłuchuje na `http://localhost:5080`. Health check: `GET /api/health` → `{"status":"ok"}`. Stany modułów: `GET /api/modules`; API wyłączonych modułów zwraca 403.
 
-Testy backendu: jednostkowe (kontrakt modułów, rejestr) — `dotnet test backend/Api.Tests`; integracyjne API (izolowana instancja na porcie 5090) — `bash scripts/api-integration.sh`.
+Testy backendu: jednostkowe (kontrakt modułów, rejestr, discovery) — `dotnet test backend/Api.Tests`; integracyjne API (izolowana instancja na porcie 5090) — `bash scripts/api-integration.sh`.
+
+Moduły pluginów: katalog `Plugins/<Id>/` w rootcie repo (`manifest.json` + assembly wejścia + `web/`); katalog gitignorowany (artefakty buildu). Ścieżka konfigurowana przez `Modules:PluginsPath` (domyślnie `../../Plugins` względem ContentRoot; override zmienną środowiskową `Modules__PluginsPath`). Odkrywanie działa przy starcie (bez hot reloadu): manifesty są walidowane (format ID, duplikaty, zgodność zakresu `hostVersionRange` z wersją hosta), a nieprawidłowe moduły pomijane z komunikatem w logach.
 
 ### Frontend
 

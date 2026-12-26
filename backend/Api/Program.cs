@@ -1,6 +1,7 @@
 using System.Reflection;
 using Api.Customers;
 using Api.Modules;
+using Api.Modules.Discovery;
 using Api.Products;
 using FluentMigrator.Runner;
 using Microsoft.Data.SqlClient;
@@ -25,7 +26,20 @@ builder.Services.AddFluentMigratorCore()
         .WithGlobalConnectionString(connectionString)
         .ScanIn(Assembly.GetExecutingAssembly()).For.Migrations());
 
+// Plugin discovery runs before the host is built (task 04): manifests are validated and
+// assemblies loaded here; skip messages are logged once the logger exists (fail-soft).
+var pluginsPath = Path.GetFullPath(Path.Combine(
+    builder.Environment.ContentRootPath,
+    builder.Configuration["Modules:PluginsPath"] ?? "../../Plugins"));
+var hostVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0";
+var discoveryResult = PluginDiscovery.Scan(pluginsPath, hostVersion);
+
 var app = builder.Build();
+
+foreach (var message in discoveryResult.Skipped)
+{
+    app.Logger.LogWarning("Plugin discovery: {Message}", message);
+}
 
 EnsureDatabaseExists(connectionString);
 
@@ -70,9 +84,25 @@ app.MapPatch("/api/modules/{id}", (IModuleStatusRepository repository, string id
     return Results.Json(new ModuleStatus(id, request.IsEnabled.Value));
 });
 
-// Explicit registration list of built-in modules (plugins join the same catalog in task 04).
-app.MapModuleEndpoints(moduleCatalog, CustomersModule.Descriptor, CustomersModule.MapEndpoints);
-app.MapModuleEndpoints(moduleCatalog, ProductsModule.Descriptor, ProductsModule.MapEndpoints);
+// Explicit registration list of built-in modules; discovered plugins join the same catalog.
+IModule[] builtInModules = [new CustomersModule(), new ProductsModule()];
+foreach (var module in builtInModules)
+{
+    app.MapModuleEndpoints(moduleCatalog, module.Descriptor, module.MapEndpoints);
+}
+
+foreach (var module in discoveryResult.Modules)
+{
+    if (moduleCatalog.Descriptors.Any(descriptor => descriptor.Id == module.Descriptor.Id))
+    {
+        app.Logger.LogWarning(
+            "Plugin discovery: module id '{Id}' collides with an already registered module — module skipped.",
+            module.Descriptor.Id);
+        continue;
+    }
+
+    app.MapModuleEndpoints(moduleCatalog, module.Descriptor, module.MapEndpoints);
+}
 
 app.Run();
 

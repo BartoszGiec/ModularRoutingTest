@@ -15,11 +15,7 @@ public sealed class ModuleCatalog
         ArgumentNullException.ThrowIfNull(descriptor);
         ArgumentNullException.ThrowIfNull(mapEndpoints);
 
-        // Full id format rules arrive with the plugin manifest (task 04); here we only
-        // enforce what path-segment matching requires.
-        if (string.IsNullOrWhiteSpace(descriptor.Id)
-            || descriptor.Id.Contains('/')
-            || descriptor.Id.Any(char.IsWhiteSpace))
+        if (!ModuleDescriptor.IsValidId(descriptor.Id))
         {
             throw new ArgumentException(
                 $"Module id '{descriptor.Id}' must be a non-empty path segment without whitespace.",

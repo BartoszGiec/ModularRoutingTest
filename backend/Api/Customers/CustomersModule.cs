@@ -2,13 +2,13 @@ using ModularRouting.Contracts;
 
 namespace Api.Customers;
 
-/// <summary>Built-in customers module: registers through the shared contract like plugin
-/// modules do (explicit registration list lives in the host, Program.cs).</summary>
-public static class CustomersModule
+/// <summary>Built-in customers module: implements the same IModule contract as plugin
+/// modules (the explicit registration list lives in the host, Program.cs).</summary>
+public sealed class CustomersModule : IModule
 {
-    public static ModuleDescriptor Descriptor { get; } = new("customers", "1.0.0");
+    public ModuleDescriptor Descriptor { get; } = new("customers", "1.0.0");
 
-    public static void MapEndpoints(IEndpointRouteBuilder endpoints)
+    public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGet("/api/customers", (ICustomerRepository repository) =>
             Results.Json(repository.GetAll()));
