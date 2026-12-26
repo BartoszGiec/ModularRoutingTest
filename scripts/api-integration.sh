@@ -3,8 +3,11 @@
 # Starts an isolated instance on port 5090 and verifies endpoints,
 # module blocking (403), Sales plugin discovery + startup upsert
 # (decision 13) and its lifecycle (decision 9 migrations, decision 15
-# disable), frontend asset discovery/serving (decision 18), validation
-# and persistence across a restart.
+# disable), frontend asset discovery/serving (decision 18), validation,
+# persistence across a restart, the isDetected field (task 08, decision
+# 12 — registered modules vs. an orphan Modules row) and the admin
+# gate on PATCH /api/modules/{id} (spec decision 45: Development
+# environment + Modules:AdminPanelEnabled, enforced on the API).
 # Requirements: Git Bash, curl, dotnet SDK, node/npm (Sales web build),
 # taskkill/netstat (Windows); sqlcmd is optional: without it the fail-closed
 # scenario is skipped and counted in the summary ("N skipped"), the test-data
@@ -95,11 +98,17 @@ wait_ready() {
 }
 
 start_instance() {
-  # Absolute Plugins path: the script can run from any working directory, and the
-  # Sales plugin artifacts must be discovered deterministically.
-  ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS="$BASE_URL" \
-    Modules__PluginsPath="$WIN_PLUGINS_DIR" \
-    "$EXE" >"$BUILD_DIR/instance.log" 2>&1 &
+  # Args: environment name, then optional extra env assignments (e.g. gate flags).
+  # Runs from the build directory: ContentRoot defaults to the working directory, and the
+  # appsettings.json copied there carries the Modules:* config (task 08: AdminPanelEnabled).
+  # exec keeps $! the actual host process for stop_instance. Absolute Plugins path: the
+  # Sales plugin artifacts must be discovered deterministically from any working directory.
+  local env_name="$1"; shift
+  (
+    cd "$BUILD_DIR" || exit 1
+    exec env ASPNETCORE_ENVIRONMENT="$env_name" ASPNETCORE_URLS="$BASE_URL" \
+      Modules__PluginsPath="$WIN_PLUGINS_DIR" "$@" "$EXE"
+  ) >"$BUILD_DIR/instance.log" 2>&1 &
   INSTANCE_PID=$!
   wait_ready
 }
@@ -194,7 +203,7 @@ else
 fi
 
 log "== Starting instance #1"
-start_instance
+start_instance Development
 
 log "-- Endpoints"
 check_status "GET /api/health returns 200" 200 "$BASE_URL/api/health"
@@ -273,6 +282,14 @@ check_body_contains "GET /api/modules lists detected 'sales' as disabled with it
 check_body_contains "GET /api/modules lists modules without web assets with webEntryPoint null" \
   "$modules_body" \
   '"id":"customers","isEnabled":true,"webEntryPoint":null'
+# Task 08 (decision 12): isDetected marks the ids the host registers in this run —
+# 'sales' comes from a discovered plugin, 'customers' from the built-in list.
+check_body_contains "GET /api/modules marks discovered 'sales' as detected" \
+  "$modules_body" \
+  '"id":"sales","isEnabled":false,"webEntryPoint":"/modules-static/sales/index.js","isDetected":true'
+check_body_contains "GET /api/modules marks built-in 'customers' as detected" \
+  "$modules_body" \
+  '"id":"customers","isEnabled":true,"webEntryPoint":null,"isDetected":true'
 
 log "-- Sales lifecycle (decision 9 migrations, decision 15 disable)"
 # The row's existence was proved by the normalization PATCH above. The GET 200 proves the
@@ -373,7 +390,7 @@ check_status "POST marker customer returns 201" 201 \
 stop_instance
 
 log "== Starting instance #2"
-start_instance
+start_instance Development
 body=$(curl -s "$BASE_URL/api/customers")
 check_body_contains "Marker customer survives restart" "$body" "$MARKER_EMAIL"
 # Task 07 review: the restart upsert must leave the existing disabled 'sales' row untouched
@@ -381,12 +398,65 @@ check_body_contains "Marker customer survives restart" "$body" "$MARKER_EMAIL"
 # would flip this 403 to 200.
 check_status "GET /api/sales/items returns 403 after restart (upsert left the disabled row untouched)" 403 "$BASE_URL/api/sales/items"
 
+log "-- Orphan Modules row (task 08, decision 12)"
+# A Modules row the host does not register (synthetic probe — never a seed row) must keep
+# its stored status but arrive with isDetected=false, so the admin panel can flag it stale.
+# Self-healing: the probe is normalized to enabled=1 on insert and deleted in cleanup, so
+# a crashed earlier run cannot break determinism.
+if command -v sqlcmd >/dev/null 2>&1; then
+  if sqlcmd -S "$SQLCMD_SERVER" -E -d "$SQLCMD_DB" \
+    -Q "IF NOT EXISTS (SELECT 1 FROM Modules WHERE Name = 'orphanprobe') INSERT INTO Modules (Name, IsEnabled) VALUES ('orphanprobe', 1); ELSE UPDATE Modules SET IsEnabled = 1 WHERE Name = 'orphanprobe';" \
+    -W -l 10 >/dev/null 2>&1; then
+    orphan_body=$(curl -s "$BASE_URL/api/modules")
+    check_body_contains "GET /api/modules lists an orphan row enabled but not detected" \
+      "$orphan_body" \
+      '"id":"orphanprobe","isEnabled":true,"webEntryPoint":null,"isDetected":false'
+  else
+    # A failed probe insert is a failure, not a skip — FAILED alone keeps the summary honest.
+    fail "orphan scenario: probe INSERT/UPDATE failed"
+  fi
+else
+  log "SKIP: sqlcmd not available; orphan-row scenario not run"
+  SKIPPED=$((SKIPPED + 1))
+fi
+
 log "-- Restore state"
 sql "DELETE FROM Customers WHERE Email IN ('$MARKER_EMAIL', 'script-check@mrt.local')"
 sql "DELETE FROM Products WHERE Name = 'Script Product'"
+sql "DELETE FROM Modules WHERE Name = 'orphanprobe'"
 check_status "PATCH products enabled again returns 200" 200 \
   -X PATCH "$BASE_URL/api/modules/products" -H "Content-Type: application/json" \
   -d '{"isEnabled":true}'
+stop_instance
+
+log "-- Admin gate: flag off (spec decision 45, task 08)"
+start_instance Development Modules__AdminPanelEnabled=false
+# The gate covers the API, not just the UI: even a well-formed PATCH answers 403, and the
+# gate runs before business validation — a JSON-valid body missing isEnabled gets 403,
+# never 400. (A body that fails to parse as JSON is bound before the handler and answers
+# 400 regardless of the gate — see the comment in Program.cs.)
+check_status "PATCH customers returns 403 when Modules__AdminPanelEnabled=false" 403 \
+  -X PATCH "$BASE_URL/api/modules/customers" -H "Content-Type: application/json" \
+  -d '{"isEnabled":false}'
+gated_body=$(curl -s -X PATCH "$BASE_URL/api/modules/customers" \
+  -H "Content-Type: application/json" -d '{"isEnabled":false}')
+check_body_contains "Gated PATCH explains the refusal" "$gated_body" "Admin panel is disabled"
+check_status "PATCH missing isEnabled returns 403 before business validation" 403 \
+  -X PATCH "$BASE_URL/api/modules/customers" -H "Content-Type: application/json" -d '{}'
+check_status "GET /api/customers returns 200 — the gated PATCH changed nothing" 200 "$BASE_URL/api/customers"
+check_status "GET /api/modules stays public while the gate is closed" 200 "$BASE_URL/api/modules"
+stop_instance
+
+log "-- Admin gate: non-Development environment (spec decision 45, task 08)"
+# User secrets load in Development only (ASP.NET Core behavior — verified empirically), so
+# the Production host gets its connection string from the environment: the same trusted-auth
+# assumption the sqlcmd checks already make (SQLCMD_SERVER / SQLCMD_DB / -E).
+CONNECTION_STRING="Server=$SQLCMD_SERVER;Database=$SQLCMD_DB;Trusted_Connection=True;TrustServerCertificate=True"
+start_instance Production "ConnectionStrings__ModularRoutingTest=$CONNECTION_STRING"
+check_status "PATCH customers returns 403 outside the Development environment" 403 \
+  -X PATCH "$BASE_URL/api/modules/customers" -H "Content-Type: application/json" \
+  -d '{"isEnabled":false}'
+check_status "GET /api/modules stays public in Production" 200 "$BASE_URL/api/modules"
 stop_instance
 
 log "== Summary: $PASSED passed, $FAILED failed, $SKIPPED skipped"

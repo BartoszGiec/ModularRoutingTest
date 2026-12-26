@@ -169,9 +169,9 @@ describe('loadRuntimeModules', () => {
 describe('runtimeCandidates', () => {
   it('keeps only enabled modules with an advertised entry point (decisions 14/16)', () => {
     const candidates = runtimeCandidates([
-      { id: 'sales', isEnabled: true, webEntryPoint: ENTRY },
-      { id: 'customers', isEnabled: true, webEntryPoint: null },
-      { id: 'products', isEnabled: false, webEntryPoint: '/modules-static/products/index.js' },
+      { id: 'sales', isEnabled: true, webEntryPoint: ENTRY, isDetected: true },
+      { id: 'customers', isEnabled: true, webEntryPoint: null, isDetected: true },
+      { id: 'products', isEnabled: false, webEntryPoint: '/modules-static/products/index.js', isDetected: true },
     ])
 
     expect(candidates).toEqual([{ id: 'sales', webEntryPoint: ENTRY }])

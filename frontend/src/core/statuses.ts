@@ -15,12 +15,17 @@ export function isModuleEnabled(statuses: ModuleStatuses | null, moduleId: strin
 }
 
 // One entry of GET /api/modules (spec decision 18): the backend merges Modules-table
-// rows with plugin discovery, so a discovered module without a row arrives as
+// rows with plugin discovery, so a registered module without a row arrives as
 // isEnabled=false (fail-closed) together with its frontend entry point, if any.
+// isDetected (task 08, decision 12) says whether the host registers the module in this
+// run; false marks an orphan Modules row (e.g. the seeded 'demo': migration 202612230001
+// seeds it, but the host never registers a 'demo' module). The admin panel uses it;
+// route/menu filtering only reads isEnabled.
 export type ModuleInfo = {
   id: string
   isEnabled: boolean
   webEntryPoint: string | null
+  isDetected: boolean
 }
 
 export async function fetchModules(): Promise<ModuleInfo[]> {
@@ -32,11 +37,14 @@ export async function fetchModules(): Promise<ModuleInfo[]> {
     id: string
     isEnabled: boolean
     webEntryPoint?: string | null
+    isDetected?: boolean
   }[]
   return data.map((module) => ({
     id: module.id,
     isEnabled: module.isEnabled,
     webEntryPoint: module.webEntryPoint ?? null,
+    // Fail-closed: an old backend payload without the field counts as not detected.
+    isDetected: module.isDetected ?? false,
   }))
 }
 

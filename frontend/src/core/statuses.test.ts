@@ -64,8 +64,14 @@ describe('fetchModules', () => {
       vi.fn(async () => ({
         ok: true,
         json: async () => [
-          { id: 'customers', isEnabled: true },
-          { id: 'sales', isEnabled: false, webEntryPoint: '/modules-static/sales/index.js' },
+          { id: 'customers', isEnabled: true, isDetected: true },
+          {
+            id: 'sales',
+            isEnabled: false,
+            webEntryPoint: '/modules-static/sales/index.js',
+            isDetected: true,
+          },
+          { id: 'demo', isEnabled: true, webEntryPoint: null, isDetected: false },
         ],
       })),
     )
@@ -73,8 +79,30 @@ describe('fetchModules', () => {
     const modules = await fetchModules()
 
     expect(modules).toEqual([
-      { id: 'customers', isEnabled: true, webEntryPoint: null },
-      { id: 'sales', isEnabled: false, webEntryPoint: '/modules-static/sales/index.js' },
+      { id: 'customers', isEnabled: true, webEntryPoint: null, isDetected: true },
+      {
+        id: 'sales',
+        isEnabled: false,
+        webEntryPoint: '/modules-static/sales/index.js',
+        isDetected: true,
+      },
+      { id: 'demo', isEnabled: true, webEntryPoint: null, isDetected: false },
+    ])
+  })
+
+  it('treats a payload without isDetected as not detected (fail-closed, task 08)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => [{ id: 'customers', isEnabled: true }],
+      })),
+    )
+
+    const modules = await fetchModules()
+
+    expect(modules).toEqual([
+      { id: 'customers', isEnabled: true, webEntryPoint: null, isDetected: false },
     ])
   })
 
