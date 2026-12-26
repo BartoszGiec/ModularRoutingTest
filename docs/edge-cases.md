@@ -24,6 +24,7 @@ Zachowanie prototypu przy wyłączonych modułach oraz znane ograniczenia. Podst
 4. **Brak autoryzacji** — `PATCH /api/modules/{id}` jest otwarte (prototyp bez auth). **Status modułu nie jest mechanizmem autoryzacji**: filtrowanie tras/menu i blokada 403 to sterowanie funkcjonalne, nie zabezpieczenie dostępu do danych ani do endpointów innych modułów.
 5. **SPA fallback** — dev server Vite przekierowuje dowolną ścieżkę na `index.html`; produkcyjne serwowanie statyczne wymaga fallbacku po stronie serwera (poza zakresem prototypu).
 6. **Brak testów jednostkowych renderowania 404** — logika filtrowania pokryta testami (`core/routing.test.ts`, `core/menu.test.ts`); zachowanie catch-all react-router weryfikowane manualnie (bez `@testing-library/react`).
+7. **Banner błędu statusów renderowany poza `AppShell`** — świadome „as-is" dla prototypu (review zadania 02, finding B odłożone decyzją użytkownika; minimalna złożoność z CLAUDE.md). Banner pojawia się nad layoutem na każdej trasie, bez paddingu shella; pozycja nie była weryfikowana renderem (ograniczenie 6). Przeprowadzka do `AppLayout` (np. przez rozszerzenie `ModuleStatusContext` o flagę błędu) do rozważenia przy zadaniach 06/08.
 
 ## Instrukcja odtworzenia
 
