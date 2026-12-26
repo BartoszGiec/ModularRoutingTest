@@ -25,6 +25,7 @@ Zachowanie prototypu przy wyłączonych modułach oraz znane ograniczenia. Podst
 5. **SPA fallback** — dev server Vite przekierowuje dowolną ścieżkę na `index.html`; produkcyjne serwowanie statyczne wymaga fallbacku po stronie serwera (poza zakresem prototypu).
 6. **Brak testów jednostkowych renderowania 404** — logika filtrowania pokryta testami (`core/routing.test.ts`, `core/menu.test.ts`); zachowanie catch-all react-router weryfikowane manualnie (bez `@testing-library/react`).
 7. **Banner błędu statusów renderowany poza `AppShell`** — świadome „as-is" dla prototypu (review zadania 02, finding B odłożone decyzją użytkownika; minimalna złożoność z CLAUDE.md). Banner pojawia się nad layoutem na każdej trasie, bez paddingu shella; pozycja nie była weryfikowana renderem (ograniczenie 6). Przeprowadzka do `AppLayout` (np. przez rozszerzenie `ModuleStatusContext` o flagę błędu) do rozważenia przy zadaniach 06/08.
+8. **Skip kolizji plugin↔moduł wbudowany pokryty tylko testami jednostkowymi** (milestone_02, zadanie 07) — `ModuleRegistration.FilterCollisions` ma 5 faktów, ale brak scenariusza integracyjnego sadzącego kolidujący plugin (np. manifest o id `customers`); okablowanie w `Program.cs` (brak mapowania endpointów, pominięcie w `/api/modules` i `WebAssets`, log ostrzeżenia) opiera się na semantyce helpera i `ModuleCatalog`. Podobnie bez testu fail-fast błędu migracji modułu (decyzja 9) — wymagałby assembly pluginu z rzucającą migracją; zachowanie udokumentowane w README i komentarzu w `Program.cs`.
 
 ## Instrukcja odtworzenia
 

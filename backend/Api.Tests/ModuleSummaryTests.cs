@@ -26,8 +26,9 @@ public class ModuleSummaryTests
     [Fact]
     public void Merge_DiscoveredWithoutRow_AppendedDisabled()
     {
-        // Fail-closed (decision 14): a discovered plugin without a Modules row is disabled
-        // until task 07 upserts detected modules at startup.
+        // Fail-closed (decision 14): a discovered plugin without a Modules row is disabled.
+        // Since task 07 the startup upsert (decision 13) creates the row, so this append is
+        // defense in depth (e.g. a row deleted manually between startups).
         var rows = new[] { new ModuleStatus("customers", true) };
         var entryPoints = new Dictionary<string, string>(StringComparer.Ordinal)
         {

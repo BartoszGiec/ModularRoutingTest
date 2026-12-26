@@ -21,7 +21,8 @@ public sealed class SalesModule : IModule
         // about plugin types. Database access therefore goes through the host's configuration,
         // resolved lazily per request from the endpoint route builder's service provider.
         // The module never runs its own migration runner and never holds the connection
-        // string (decision 9).
+        // string (decision 9, read as: the module does not own or store it — it reads the
+        // well-known key from the host's configuration at request time; variant D1, task 05).
         var store = new SalesItemStore(() => endpoints.ServiceProvider
             .GetRequiredService<IConfiguration>()
             .GetConnectionString("ModularRoutingTest")

@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Integration checks for the ModularRoutingTest API (backend/Api).
 # Starts an isolated instance on port 5090 and verifies endpoints,
-# module blocking (403), Sales plugin discovery (fail-closed 403),
-# frontend asset discovery/serving (decision 18), validation and
-# persistence across a restart.
+# module blocking (403), Sales plugin discovery + startup upsert
+# (decision 13) and its lifecycle (decision 9 migrations, decision 15
+# disable), frontend asset discovery/serving (decision 18), validation
+# and persistence across a restart.
 # Requirements: Git Bash, curl, dotnet SDK, node/npm (Sales web build),
 # taskkill/netstat (Windows); sqlcmd is optional: without it the fail-closed
-# scenario is skipped and counted in the summary ("N skipped"), test-data
-# cleanup is skipped too.
+# scenario is skipped and counted in the summary ("N skipped"), the test-data
+# cleanup and the pre-start 'sales' row reset are skipped too; the
+# upsert-default proof is gated on that reset and is then skipped — determinism
+# rests on the normalization PATCH in the sales section.
 #
 # Usage: bash scripts/api-integration.sh
 # Overrides: BASE_URL, PORT, BUILD_DIR, SQLCMD_SERVER, SQLCMD_DB.
@@ -43,6 +46,7 @@ MARKER_EMAIL="integration-test@mrt.local"
 PASSED=0
 FAILED=0
 SKIPPED=0
+SALES_ROW_RESET=0
 INSTANCE_PID=""
 
 log() { printf '%s\n' "$*"; }
@@ -169,6 +173,26 @@ if [ ! -f "$PLUGINS_DIR/Sales/web/index.js" ]; then
   exit 1
 fi
 
+# True upsert proof (task 07 review): drop the 'sales' Modules row before instance #1
+# starts, so the startup upsert (decision 13) must recreate it — the sales section then
+# captures /api/modules BEFORE any PATCH, proving the row was created disabled by default
+# (decisions 13/14). SALES_ROW_RESET gates that proof on the reset actually having run;
+# the normalization PATCH keeps the suite deterministic without it. The
+# SalesItems table and its migration state deliberately persist (intended installed
+# state, decision 15): the migration proof stays exact on a fresh database and acts as a
+# regression check on re-runs.
+if command -v sqlcmd >/dev/null 2>&1; then
+  if sqlcmd -S "$SQLCMD_SERVER" -E -d "$SQLCMD_DB" \
+    -Q "DELETE FROM Modules WHERE Name = 'sales'" -W -l 10 >/dev/null 2>&1; then
+    SALES_ROW_RESET=1
+    log "Reset 'sales' Modules row before instance #1 — the startup upsert must recreate it"
+  else
+    log "WARN: sqlcmd reset of the 'sales' row failed — expected on a fresh DB (the Modules table does not exist yet); the upsert-default proof is skipped for this run"
+  fi
+else
+  log "NOTE: sqlcmd not available; 'sales' row not reset — the upsert-default proof is skipped for this run"
+fi
+
 log "== Starting instance #1"
 start_instance
 
@@ -216,29 +240,56 @@ check_status "PATCH customers enabled again returns 200" 200 \
   -X PATCH "$BASE_URL/api/modules/customers" -H "Content-Type: application/json" \
   -d '{"isEnabled":true}'
 
-log "-- Sales plugin (discovered, fail-closed)"
-# The plugin is built into Plugins/Sales, but no 'sales' Modules row exists yet (the
-# startup upsert lands in task 07), so fail-closed must answer 403. A 404 instead
-# would mean discovery never loaded the plugin assembly. A stale row would make
-# the 403 assertion unreliable, so check the precondition first (read-only).
-if command -v sqlcmd >/dev/null 2>&1; then
-  sales_rows=$(sqlcmd -S "$SQLCMD_SERVER" -E -d "$SQLCMD_DB" \
-    -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM Modules WHERE Name = 'sales'" \
-    -W -h -1 -l 10 2>/dev/null | head -1 | tr -d '[:space:]')
-  if [ -n "$sales_rows" ] && [ "$sales_rows" != "0" ]; then
-    fail "sales precondition: stale 'sales' Modules row present ($sales_rows); expected none before the task 07 upsert"
-  fi
+log "-- Sales plugin (discovered, upserted, fail-closed)"
+# Default-at-creation proof (task 07 review, finding M1): when the pre-start reset ran,
+# the row was absent at startup, so its state in /api/modules BEFORE any PATCH is exactly
+# what the upsert created — disabled by default (decisions 13/14). Without the reset (no
+# sqlcmd) the row may pre-date this startup, so the proof is skipped and determinism
+# rests on the normalization PATCH below.
+if [ "$SALES_ROW_RESET" = "1" ]; then
+  upsert_body=$(curl -s "$BASE_URL/api/modules")
+  check_body_contains "Startup upsert created the 'sales' row disabled by default" \
+    "$upsert_body" \
+    '"id":"sales","isEnabled":false'
 fi
+# Normalization (task 07 review): force the row to disabled before asserting, so a
+# leftover from a previous run or a manual toggle cannot break determinism. With the
+# reset above, the PATCH 200 also proves THIS startup's upsert created the row —
+# SetEnabled answers 404 for a missing row.
+check_status "PATCH sales normalized to disabled returns 200 (row present)" 200 \
+  -X PATCH "$BASE_URL/api/modules/sales" -H "Content-Type: application/json" \
+  -d '{"isEnabled":false}'
+# Decision 13 (task 07): the upsert default is fail-closed (decision 14) — the API answers
+# 403 until an admin enables the module. A 404 here would mean the catalog has no 'sales'
+# route at all, i.e. discovery never loaded the plugin assembly; a missing Modules row
+# still yields 403 (fail-closed), never 404.
 check_status "GET /api/sales/items returns 403 when the sales module is not enabled" 403 "$BASE_URL/api/sales/items"
 modules_body=$(curl -s "$BASE_URL/api/modules")
-# Decision 18: /api/modules merges Modules rows with discovery — 'sales' appears as
-# disabled (no row until the task 07 upsert) together with its web entry point URL.
+# Decision 18: /api/modules lists every registered module — 'sales' now comes from its
+# upserted row (decision 13) with the discovered web entry point attached.
 check_body_contains "GET /api/modules lists detected 'sales' as disabled with its web entry point" \
   "$modules_body" \
   '"id":"sales","isEnabled":false,"webEntryPoint":"/modules-static/sales/index.js"'
 check_body_contains "GET /api/modules lists modules without web assets with webEntryPoint null" \
   "$modules_body" \
   '"id":"customers","isEnabled":true,"webEntryPoint":null'
+
+log "-- Sales lifecycle (decision 9 migrations, decision 15 disable)"
+# The row's existence was proved by the normalization PATCH above. The GET 200 proves the
+# SalesItems table with its seed data exists — on a fresh database that means THIS startup
+# ran the module migration (decision 9); on re-runs the table deliberately persists
+# (decision 15) and the check acts as a regression check. The scenario ends with sales
+# disabled again — the upsert default (decision 14).
+check_status "PATCH sales enabled returns 200" 200 \
+  -X PATCH "$BASE_URL/api/modules/sales" -H "Content-Type: application/json" \
+  -d '{"isEnabled":true}'
+check_status "GET /api/sales/items returns 200 once enabled (SalesItems table present)" 200 "$BASE_URL/api/sales/items"
+sales_body=$(curl -s "$BASE_URL/api/sales/items")
+check_body_contains "GET /api/sales/items serves the migration seed data" "$sales_body" "Licencja"
+check_status "PATCH sales disabled returns 200" 200 \
+  -X PATCH "$BASE_URL/api/modules/sales" -H "Content-Type: application/json" \
+  -d '{"isEnabled":false}'
+check_status "GET /api/sales/items returns 403 when disabled again" 403 "$BASE_URL/api/sales/items"
 
 log "-- Sales web assets (static serving, decision 18)"
 # Serving is status-independent by design (task 06, decision D5): assets are not
@@ -325,6 +376,10 @@ log "== Starting instance #2"
 start_instance
 body=$(curl -s "$BASE_URL/api/customers")
 check_body_contains "Marker customer survives restart" "$body" "$MARKER_EMAIL"
+# Task 07 review: the restart upsert must leave the existing disabled 'sales' row untouched
+# (decision 13: existing rows are never modified) — an upsert that reset or re-inserted rows
+# would flip this 403 to 200.
+check_status "GET /api/sales/items returns 403 after restart (upsert left the disabled row untouched)" 403 "$BASE_URL/api/sales/items"
 
 log "-- Restore state"
 sql "DELETE FROM Customers WHERE Email IN ('$MARKER_EMAIL', 'script-check@mrt.local')"

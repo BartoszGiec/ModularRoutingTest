@@ -9,8 +9,9 @@ public static class ModuleSummaries
 {
     /// <summary>Merges Modules-table rows with discovered plugin ids. Rows keep their stored
     /// status; discovered ids without a row are appended as disabled (fail-closed, decision
-    /// 14) until task 07 replaces the rigid seed with a startup upsert. Entry points are
-    /// attached by id to whichever summary exists for the module.</summary>
+    /// 14). Since task 07 the startup upsert (decision 13) creates a row for every registered
+    /// module, so the append is defense in depth. Entry points are attached by id to whichever
+    /// summary exists for the module.</summary>
     public static IReadOnlyList<ModuleSummary> Merge(
         IReadOnlyList<ModuleStatus> rows,
         IReadOnlyList<string> discoveredIds,

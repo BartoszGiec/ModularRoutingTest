@@ -43,4 +43,21 @@ public class SqlModuleStatusRepository(string connectionString) : IModuleStatusR
         connection.Open();
         return command.ExecuteNonQuery() > 0;
     }
+
+    public void InsertMissing(IReadOnlyList<string> ids)
+    {
+        using var connection = new SqlConnection(connectionString);
+        connection.Open();
+        foreach (var id in ids)
+        {
+            using var command = new SqlCommand(
+                // Decision 13/14: insert-if-missing, disabled by default. The NOT EXISTS guard
+                // leaves existing rows untouched, so a stored IsEnabled is never reset.
+                "IF NOT EXISTS (SELECT 1 FROM Modules WHERE Name = @name) " +
+                "INSERT INTO Modules (Name, IsEnabled) VALUES (@name, 0)",
+                connection);
+            command.Parameters.AddWithValue("@name", id);
+            command.ExecuteNonQuery();
+        }
+    }
 }
