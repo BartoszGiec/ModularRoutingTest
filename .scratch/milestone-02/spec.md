@@ -74,3 +74,5 @@ milestone_01 (statyczna rejestracja modułów FE, tabela `Modules` w DB, fail-op
 ## Comments
 
 - 2026-12-26: zadanie 01-audit wykonane — wyniki w `tasks/milestone_02/01-audit.md`; testy FE 25/25 pass, integracja :5090 23/23 pass; brak sprzeczności z decyzjami.
+- 2026-12-26: zadanie 02-statuses wykonane (decyzje 14, 19) — wyniki w `tasks/milestone_02/02-statuses.md`; FE 28/28, integracja 25/25 (+scenariusz sqlcmd fail-closed).
+- 2026-12-26: review 3 agentów zadania 02; łaty A (samoprawczy scenariusz sqlcmd) + C (licznik SKIPPED) + D (testy fetchModuleStatuses) naniesione i zielone: FE 30/30, integracja 26/26; B (banner poza AppShell) odłożone jako świadome as-is.

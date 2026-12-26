@@ -27,9 +27,9 @@ public class SqlModuleStatusRepository(string connectionString) : IModuleStatusR
         command.Parameters.AddWithValue("@name", id);
         connection.Open();
 
-        // Fail-open: an unknown module is treated as enabled.
+        // Fail-closed: a module without a row in the Modules table is disabled.
         var result = command.ExecuteScalar();
-        return result is null || (bool)result;
+        return result is true;
     }
 
     public bool SetEnabled(string id, bool isEnabled)

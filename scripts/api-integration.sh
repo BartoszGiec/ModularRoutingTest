@@ -3,7 +3,8 @@
 # Starts an isolated instance on port 5090 and verifies endpoints,
 # module blocking (403), validation and persistence across a restart.
 # Requirements: Git Bash, curl, dotnet SDK, taskkill/netstat (Windows);
-# sqlcmd is optional (test-data cleanup only).
+# sqlcmd is optional: without it the fail-closed scenario is skipped and
+# counted in the summary ("N skipped"), test-data cleanup is skipped too.
 #
 # Usage: bash scripts/api-integration.sh
 # Overrides: BASE_URL, PORT, BUILD_DIR, SQLCMD_SERVER, SQLCMD_DB.
@@ -31,6 +32,7 @@ MARKER_EMAIL="integration-test@mrt.local"
 
 PASSED=0
 FAILED=0
+SKIPPED=0
 INSTANCE_PID=""
 
 log() { printf '%s\n' "$*"; }
@@ -155,6 +157,43 @@ check_status "PATCH customers enabled again returns 200" 200 \
   -X PATCH "$BASE_URL/api/modules/customers" -H "Content-Type: application/json" \
   -d '{"isEnabled":true}'
 
+log "-- Fail-closed status (Modules row missing)"
+if command -v sqlcmd >/dev/null 2>&1; then
+  # Self-healing: capture the original IsEnabled first, so the row can be
+  # restored exactly even if a later statement fails (review finding A).
+  original_enabled=$(sqlcmd -S "$SQLCMD_SERVER" -E -d "$SQLCMD_DB" \
+    -Q "SET NOCOUNT ON; SELECT CAST(IsEnabled AS int) FROM Modules WHERE Name = 'customers'" \
+    -W -h -1 -l 10 2>/dev/null | head -1 | tr -d '[:space:]')
+  if [ -z "$original_enabled" ]; then
+    fail "fail-closed scenario: no 'customers' row to capture; DB state unexpected"
+    SKIPPED=$((SKIPPED + 1))
+  elif ! sqlcmd -S "$SQLCMD_SERVER" -E -d "$SQLCMD_DB" \
+    -Q "DELETE FROM Modules WHERE Name = 'customers'" -W -l 10 >/dev/null 2>&1; then
+    fail "fail-closed scenario: DELETE of 'customers' row failed"
+    SKIPPED=$((SKIPPED + 1))
+  else
+    check_status "GET /api/customers returns 403 when Modules row missing (fail-closed)" 403 "$BASE_URL/api/customers"
+    restore_out=$(sqlcmd -S "$SQLCMD_SERVER" -E -d "$SQLCMD_DB" \
+      -Q "SET NOCOUNT ON; INSERT INTO Modules (Name, IsEnabled) VALUES ('customers', $original_enabled); SELECT COUNT(*) FROM Modules WHERE Name = 'customers'" \
+      -W -h -1 -l 10 2>&1)
+    restore_rc=$?
+    restored_count=$(printf '%s\n' "$restore_out" | tail -1 | tr -d '[:space:]')
+    if [ "$restore_rc" -eq 0 ] && [ "$restored_count" = "1" ]; then
+      pass "Modules row restored with original IsEnabled=$original_enabled"
+    else
+      fail "Modules row restore failed (rc=$restore_rc, output='$restore_out')"
+    fi
+    if [ "$original_enabled" = "1" ]; then
+      check_status "GET /api/customers returns 200 after row restored" 200 "$BASE_URL/api/customers"
+    else
+      check_status "GET /api/customers returns 403 after row restored (original IsEnabled=0)" 403 "$BASE_URL/api/customers"
+    fi
+  fi
+else
+  log "SKIP: sqlcmd not available; fail-closed Modules-row scenario not run"
+  SKIPPED=$((SKIPPED + 1))
+fi
+
 log "-- Persistence across restart"
 check_status "POST marker customer returns 201" 201 \
   -X POST "$BASE_URL/api/customers" -H "Content-Type: application/json" \
@@ -174,5 +213,5 @@ check_status "PATCH products enabled again returns 200" 200 \
   -d '{"isEnabled":true}'
 stop_instance
 
-log "== Summary: $PASSED passed, $FAILED failed"
+log "== Summary: $PASSED passed, $FAILED failed, $SKIPPED skipped"
 [ "$FAILED" -eq 0 ]

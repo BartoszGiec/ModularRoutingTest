@@ -8,10 +8,10 @@ export function useModuleStatuses(): ModuleStatuses | null {
   return useContext(ModuleStatusContext)
 }
 
-// Fail-open: when statuses are unknown (not loaded yet or fetch failed),
-// every module counts as enabled.
+// Fail-closed: when statuses are unknown (not loaded yet or fetch failed),
+// every module counts as disabled.
 export function isModuleEnabled(statuses: ModuleStatuses | null, moduleId: string): boolean {
-  return statuses?.get(moduleId) ?? true
+  return statuses?.get(moduleId) ?? false
 }
 
 export async function fetchModuleStatuses(): Promise<ModuleStatuses> {

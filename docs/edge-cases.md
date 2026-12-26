@@ -13,13 +13,15 @@ Zachowanie prototypu przy wyłączonych modułach oraz znane ograniczenia. Podst
 | `/api/health`, `GET /api/modules`, `PATCH /api/modules/{id}` | Działają także przy wyłączonych modułach — panel nadal zarządza stanem | middleware blokuje wyłącznie segmenty `customers`/`products` |
 | Zmiana statusu w Panelu modułów | Trwały zapis do tabeli `Modules` (przetrzymuje restarty backendu) | `PATCH /api/modules/{id}` → `SqlModuleStatusRepository.SetEnabled` |
 | Otwarta karta ze starymi statusami po zmianie | Strona nadal działa (statusy pobierane tylko przy mount); żądania danych → 403 → Badge „Błąd: HTTP 403"; brak crashu; po F5 → 404 | `App.tsx` (fetch jednorazowy), strony łapią błędy `fetch` |
+| Trasa modułu kolidująca ze ścieżką Core (`/` lub `/modules`) | Aplikacja rzuca `Route conflict` przy scalaniu tras (dev console); moduł z własnym catch-all `*` nie koliduje | `coreRoutePaths` (`core/coreRoutes.ts`) + `collectPaths` (`core/routing.ts`); catch-all Core wyłączony z walidacji |
+| Błąd pobierania `/api/modules` (backend niedostępny) | Czerwony banner „Nie udało się pobrać statusów modułów…" + wszystkie moduły nieaktywne; Core (dashboard, `/modules`) działa | catch w `App.tsx` → Mantine `Alert`; `isModuleEnabled` fail-closed |
 
 ## Ograniczenia
 
 1. **Zmiana statusu obowiązuje po odświeżeniu aplikacji** — świadoma decyzja prototypu (`CLAUDE.md`); brak powiadomień runtime (polling, websocket).
-2. **Fail-open przy starcie i przy błędzie pobierania statusów** — dopóki statusy są nieznane (`null`), każdy moduł liczy się jako włączony. Możliwa krótka migawka: trasa wyłączonego modułu renderuje się przed doczytaniem statusów, po czym przechodzi w 404.
+2. **Fail-closed przy nieznanych statusach** (milestone_02, decyzja 14) — moduł bez znanego statusu (nie doczytany, `null`, nieznane id, brak wiersza w tabeli `Modules`) liczy się jako **wyłączony**. Krótka migawka przy starcie: trasy i menu modułów są ukryte przed pobraniem statusów. Gdy `/api/modules` zawiedzie, pojawia się banner, a moduły zostają wyłączone do skutecznego odświeżenia.
 3. **Stale statusy otwartych kart** — otwarta aplikacja nie wie o zmianach do czasu F5.
-4. **Brak autoryzacji** — `PATCH /api/modules/{id}` jest otwarte (prototyp bez auth).
+4. **Brak autoryzacji** — `PATCH /api/modules/{id}` jest otwarte (prototyp bez auth). **Status modułu nie jest mechanizmem autoryzacji**: filtrowanie tras/menu i blokada 403 to sterowanie funkcjonalne, nie zabezpieczenie dostępu do danych ani do endpointów innych modułów.
 5. **SPA fallback** — dev server Vite przekierowuje dowolną ścieżkę na `index.html`; produkcyjne serwowanie statyczne wymaga fallbacku po stronie serwera (poza zakresem prototypu).
 6. **Brak testów jednostkowych renderowania 404** — logika filtrowania pokryta testami (`core/routing.test.ts`, `core/menu.test.ts`); zachowanie catch-all react-router weryfikowane manualnie (bez `@testing-library/react`).
 

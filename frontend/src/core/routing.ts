@@ -1,4 +1,5 @@
 import type { RouteObject } from 'react-router'
+import { coreRoutePaths } from './coreRoutes'
 import { getModules } from './registry'
 import { isModuleEnabled, type ModuleStatuses } from './statuses'
 
@@ -50,6 +51,11 @@ function collectPaths(
 export function getMergedModuleRoutes(statuses: ModuleStatuses | null = null): RouteObject[] {
   const modules = getModules().filter((module) => isModuleEnabled(statuses, module.id))
   const owners = new Map<string, string>()
+  // Core paths take part in conflict detection under the synthetic owner 'core'.
+  // The Core catch-all '*' is deliberately not registered (spec decision 19).
+  for (const path of Object.values(coreRoutePaths)) {
+    owners.set(normalizePath(path), 'core')
+  }
   for (const module of modules) {
     collectPaths(module.routes, '', module.id, owners)
   }

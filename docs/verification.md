@@ -2,6 +2,8 @@
 
 Wyniki domykającej weryfikacji prototypu routingu modułowego: testy jednostkowe, testy integracyjne API i scenariusz dodania trzeciego modułu. Podstawa: `tasks/11-verification.md`; ograniczenia zachowania: `docs/edge-cases.md`.
 
+> **Update (milestone_02, zadanie 02 — 2026-12-26):** semantyka statusów zmieniona z fail-open na **fail-closed** (brak statusu = nieaktywny; decyzja 14 spec). Testy jednostkowe: **30/30** (routing 13 — m.in. konflikty ze ścieżkami Core, catch-all wyłączony z walidacji; statuses 5 — + `fetchModuleStatuses` z mockowanym fetch, ścieżka bannera); integracja: **26/26** (+ samonaprawczy scenariusz: przechwycenie `IsEnabled`, brak wiersza → 403, restore z weryfikacją → 200; licznik `skipped` w summary przy braku `sqlcmd`). Po review trzech agentów ( łaty A+C+D; B — banner poza `AppShell` — odłożone jako świadome „as-is"). Sekcje poniżej opisują stan na koniec milestone_01.
+
 ## 1. Testy jednostkowe (vitest)
 
 `npm test` — **25/25** (4 pliki):

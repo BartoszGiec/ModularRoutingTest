@@ -7,6 +7,11 @@ function createModule(id: string, menu: MenuItem[]): FrontendModule {
   return { id, routes: [], menu }
 }
 
+// Fail-closed: modules keep their menu only when explicitly enabled.
+function enabled(...ids: string[]): Map<string, boolean> {
+  return new Map(ids.map((id) => [id, true]))
+}
+
 describe('getMergedMenuItems', () => {
   beforeEach(() => {
     resetRegistry()
@@ -20,7 +25,7 @@ describe('getMergedMenuItems', () => {
     registerModule(createModule('a', [{ label: 'A', path: '/a', order: 10 }]))
     registerModule(createModule('b', [{ label: 'B', path: '/b', order: 5 }]))
 
-    const items = getMergedMenuItems()
+    const items = getMergedMenuItems(enabled('a', 'b'))
 
     expect(items.map((item) => item.label)).toEqual(['B', 'A'])
   })
@@ -33,7 +38,7 @@ describe('getMergedMenuItems', () => {
       ]),
     )
 
-    const items = getMergedMenuItems()
+    const items = getMergedMenuItems(enabled('a'))
 
     expect(items.map((item) => item.label)).toEqual(['First', 'Second'])
   })
@@ -46,7 +51,7 @@ describe('getMergedMenuItems', () => {
       ]),
     )
 
-    const items = getMergedMenuItems()
+    const items = getMergedMenuItems(enabled('a'))
 
     expect(items.map((item) => item.label)).toEqual(['Ungrouped', 'Grouped'])
   })
@@ -59,7 +64,7 @@ describe('getMergedMenuItems', () => {
       ]),
     )
 
-    const items = getMergedMenuItems()
+    const items = getMergedMenuItems(enabled('a'))
 
     expect(items.map((item) => item.group)).toEqual(['CRM', 'System'])
   })
@@ -68,7 +73,7 @@ describe('getMergedMenuItems', () => {
     registerModule(createModule('first', [{ label: 'A', path: '/a', order: 10, group: 'G' }]))
     registerModule(createModule('second', [{ label: 'B', path: '/b', order: 10, group: 'G' }]))
 
-    const items = getMergedMenuItems()
+    const items = getMergedMenuItems(enabled('first', 'second'))
 
     expect(items.map((item) => item.label)).toEqual(['A', 'B'])
   })
@@ -77,14 +82,14 @@ describe('getMergedMenuItems', () => {
     registerModule(createModule('a', [{ label: 'A', path: '/a', order: 10 }]))
     registerModule(createModule('b', [{ label: 'B', path: '/b', order: 20 }]))
 
-    const items = getMergedMenuItems(new Map([['b', false]]))
+    const items = getMergedMenuItems(new Map([['a', true], ['b', false]]))
 
     expect(items.map((item) => item.label)).toEqual(['A'])
   })
 
-  it('keeps all modules when statuses are null (fail-open)', () => {
+  it('excludes all modules when statuses are null (fail-closed)', () => {
     registerModule(createModule('a', [{ label: 'A', path: '/a', order: 10 }]))
 
-    expect(getMergedMenuItems(null)).toHaveLength(1)
+    expect(getMergedMenuItems(null)).toHaveLength(0)
   })
 })
