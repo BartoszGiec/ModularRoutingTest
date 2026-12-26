@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Integration checks for the ModularRoutingTest API (backend/Api).
 # Starts an isolated instance on port 5090 and verifies endpoints,
-# module blocking (403), validation and persistence across a restart.
+# module blocking (403), Sales plugin discovery (fail-closed 403),
+# validation and persistence across a restart.
 # Requirements: Git Bash, curl, dotnet SDK, taskkill/netstat (Windows);
 # sqlcmd is optional: without it the fail-closed scenario is skipped and
 # counted in the summary ("N skipped"), test-data cleanup is skipped too.
@@ -25,6 +26,13 @@ else
 fi
 EXE="$BUILD_DIR/Api.exe"
 BUILD_LOG="$(dirname "$BUILD_DIR")/mrt-api-build.log"
+SALES_BUILD_LOG="$(dirname "$BUILD_DIR")/mrt-sales-build.log"
+PLUGINS_DIR="$REPO_ROOT/Plugins"
+if command -v cygpath >/dev/null 2>&1; then
+  WIN_PLUGINS_DIR="$(cygpath -w "$PLUGINS_DIR")"
+else
+  WIN_PLUGINS_DIR="$PLUGINS_DIR"
+fi
 
 SQLCMD_SERVER="${SQLCMD_SERVER:-(localdb)\MSSQLLocalDB}"
 SQLCMD_DB="${SQLCMD_DB:-ModularRoutingTest}"
@@ -81,7 +89,11 @@ wait_ready() {
 }
 
 start_instance() {
-  ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS="$BASE_URL" "$EXE" >"$BUILD_DIR/instance.log" 2>&1 &
+  # Absolute Plugins path: the script can run from any working directory, and the
+  # Sales plugin artifacts must be discovered deterministically.
+  ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS="$BASE_URL" \
+    Modules__PluginsPath="$WIN_PLUGINS_DIR" \
+    "$EXE" >"$BUILD_DIR/instance.log" 2>&1 &
   INSTANCE_PID=$!
   wait_ready
 }
@@ -103,10 +115,28 @@ cleanup() { stop_instance; }
 trap cleanup EXIT
 
 log "== Building backend into $BUILD_DIR"
-dotnet build "$REPO_ROOT/backend/Api/Api.csproj" -o "$WIN_BUILD_DIR" >"$BUILD_LOG" 2>&1
-if [ ! -f "$EXE" ]; then
-  log "ERROR: build failed; last lines of $BUILD_LOG:"
+if ! dotnet build "$REPO_ROOT/backend/Api/Api.csproj" -o "$WIN_BUILD_DIR" >"$BUILD_LOG" 2>&1; then
+  log "ERROR: backend build failed; last lines of $BUILD_LOG:"
   tail -20 "$BUILD_LOG" 2>/dev/null
+  exit 1
+fi
+if [ ! -f "$EXE" ]; then
+  log "ERROR: backend build succeeded but $EXE is missing"
+  exit 1
+fi
+
+log "== Building Sales plugin into $PLUGINS_DIR/Sales"
+# The exit code is the primary check: build artifacts outlive a failed build
+# (OutputPath points outside the project directory), so existence alone
+# could mask a stale successful build from an earlier run.
+if ! dotnet build "$REPO_ROOT/modules/Sales/Sales.csproj" >"$SALES_BUILD_LOG" 2>&1; then
+  log "ERROR: Sales plugin build failed; last lines of $SALES_BUILD_LOG:"
+  tail -20 "$SALES_BUILD_LOG" 2>/dev/null
+  exit 1
+fi
+if [ ! -f "$PLUGINS_DIR/Sales/manifest.json" ] || [ ! -f "$PLUGINS_DIR/Sales/Sales.dll" ]; then
+  log "ERROR: Sales artifacts missing after a successful build:"
+  ls "$PLUGINS_DIR/Sales" 2>/dev/null
   exit 1
 fi
 
@@ -156,6 +186,26 @@ check_status "PATCH without isEnabled returns 400" 400 \
 check_status "PATCH customers enabled again returns 200" 200 \
   -X PATCH "$BASE_URL/api/modules/customers" -H "Content-Type: application/json" \
   -d '{"isEnabled":true}'
+
+log "-- Sales plugin (discovered, fail-closed)"
+# The plugin is built into Plugins/Sales, but no 'sales' Modules row exists yet (the
+# startup upsert lands in task 07), so fail-closed must answer 403. A 404 instead
+# would mean discovery never loaded the plugin assembly. A stale row would make
+# the 403 assertion unreliable, so check the precondition first (read-only).
+if command -v sqlcmd >/dev/null 2>&1; then
+  sales_rows=$(sqlcmd -S "$SQLCMD_SERVER" -E -d "$SQLCMD_DB" \
+    -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM Modules WHERE Name = 'sales'" \
+    -W -h -1 -l 10 2>/dev/null | head -1 | tr -d '[:space:]')
+  if [ -n "$sales_rows" ] && [ "$sales_rows" != "0" ]; then
+    fail "sales precondition: stale 'sales' Modules row present ($sales_rows); expected none before the task 07 upsert"
+  fi
+fi
+check_status "GET /api/sales/items returns 403 when the sales module is not enabled" 403 "$BASE_URL/api/sales/items"
+modules_body=$(curl -s "$BASE_URL/api/modules")
+case "$modules_body" in
+  *sales*) fail "GET /api/modules lists detected-but-not-installed 'sales'" ;;
+  *) pass "GET /api/modules does not list detected-but-not-installed 'sales'" ;;
+esac
 
 log "-- Fail-closed status (Modules row missing)"
 if command -v sqlcmd >/dev/null 2>&1; then

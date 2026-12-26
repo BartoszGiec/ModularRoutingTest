@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- Decision 10: the plugin build lands in <repo>/Plugins/Sales (gitignored artifacts).
+         Discovery expects a flat layout: manifest.json + entry assembly directly in the
+         module directory, hence no target framework subdirectory. -->
+    <OutputPath>$(MSBuildThisFileDirectory)..\..\Plugins\Sales\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- Migration attribute only; the host runner executes module migrations (decision 9).
+         Versions match what the host resolves (FluentMigrator 8.0.1, SqlClient 6.0.1). -->
+    <PackageReference Include="FluentMigrator" Version="8.0.1" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="6.0.1" />
+    <!-- SqlClient 6.0.1 pulls vulnerable System.Security.Cryptography.Pkcs 9.0.0 (NU1902/NU1903);
+         pin the same version the host already uses to keep resolution aligned. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.0-rc.3.26522.148" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\backend\contracts\ModularRouting.Contracts.csproj" />
+    <Content Include="manifest.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

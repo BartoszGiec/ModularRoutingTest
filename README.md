@@ -16,7 +16,7 @@ Przy starcie FluentMigrator uruchamia migracje i tworzy bazę `ModularRoutingTes
 
 Testy backendu: jednostkowe (kontrakt modułów, rejestr, discovery) — `dotnet test backend/Api.Tests`; integracyjne API (izolowana instancja na porcie 5090) — `bash scripts/api-integration.sh`.
 
-Moduły pluginów: katalog `Plugins/<Id>/` w rootcie repo (`manifest.json` + assembly wejścia + `web/`); katalog gitignorowany (artefakty buildu). Ścieżka konfigurowana przez `Modules:PluginsPath` (domyślnie `../../Plugins` względem ContentRoot; override zmienną środowiskową `Modules__PluginsPath`). Odkrywanie działa przy starcie (bez hot reloadu): manifesty są walidowane (format ID, duplikaty, zgodność zakresu `hostVersionRange` z wersją hosta), a nieprawidłowe moduły pomijane z komunikatem w logach.
+Moduły pluginów: katalog `Plugins/<Id>/` w rootcie repo (`manifest.json` + assembly wejścia + `web/`); katalog gitignorowany (artefakty buildu). Ścieżka konfigurowana przez `Modules:PluginsPath` (domyślnie `../../Plugins` względem ContentRoot; override zmienną środowiskową `Modules__PluginsPath`). Odkrywanie działa przy starcie (bez hot reloadu): manifesty są walidowane (format ID, duplikaty, zgodność zakresu `hostVersionRange` z wersją hosta), a nieprawidłowe moduły pomijane z komunikatem w logach. Przykład pluginu: `modules/Sales` (niezależna class library implementująca `IModule`; host nie ma do niej `ProjectReference`) — `dotnet build modules/Sales` produkuje wdrożeniowy układ w `Plugins/Sales/`. Katalog pluginu zawiera pliki modułu (`Sales.dll`, `manifest.json`, `ModularRouting.Contracts.dll`); zależności od wspólnych pakietów (FluentMigrator, Microsoft.Data.SqlClient) host rozwiązuje przy ładowaniu assembly pluginu — nie copy'ujemy ich do `Plugins/`.
 
 ### Frontend
 
