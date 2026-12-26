@@ -55,6 +55,19 @@ public class PluginDiscoveryTests : IDisposable
         return directory;
     }
 
+    // Manifest with a web entry point; the directory name follows the Plugins/<Id>/
+    // convention (case-insensitive match with the manifest id, task 06).
+    private static string ManifestWithWeb(string webEntryPoint) => $$"""
+        { "id": "fake", "version": "1.0.0", "hostVersionRange": "1.x", "entryAssembly": "plugin.dll", "webEntryPoint": "{{webEntryPoint}}" }
+        """;
+
+    private void CreateWebFile(string pluginDirectory, string relativePathUnderWeb)
+    {
+        var fullPath = Path.Combine(pluginDirectory, "web", relativePathUnderWeb);
+        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+        File.WriteAllText(fullPath, "// spike placeholder");
+    }
+
     [Fact]
     public void Scan_MissingDirectory_ReturnsEmptyWithMessage()
     {
@@ -63,6 +76,7 @@ public class PluginDiscoveryTests : IDisposable
         Assert.Empty(result.Modules);
         var skip = Assert.Single(result.Skipped);
         Assert.Contains("not found", skip);
+        Assert.Empty(result.WebAssets);
     }
 
     [Fact]
@@ -72,6 +86,7 @@ public class PluginDiscoveryTests : IDisposable
 
         Assert.Empty(result.Modules);
         Assert.Empty(result.Skipped);
+        Assert.Empty(result.WebAssets);
     }
 
     [Fact]
@@ -129,9 +144,36 @@ public class PluginDiscoveryTests : IDisposable
     }
 
     [Fact]
+    public void Scan_DirectoryNameMismatchingManifestId_Skips()
+    {
+        // Plugins/<Id>/ convention (decision 7): the static-serving URL is keyed by the
+        // manifest id, so the directory name must match it (case-insensitively).
+        CreatePluginDirectory("aaa-other", ValidManifest);
+
+        var result = PluginDiscovery.Scan(root, "1.0.0");
+
+        Assert.Empty(result.Modules);
+        var skip = Assert.Single(result.Skipped);
+        Assert.Contains("directory name 'aaa-other' does not match manifest id 'fake'", skip);
+    }
+
+    [Fact]
+    public void Scan_DirectoryNameCaseVariantOfManifestId_Loads()
+    {
+        // Windows file-system semantics: Plugins/Sales with manifest id "sales" is the
+        // shipped layout (task 05); the check is case-insensitive on purpose.
+        CreatePluginDirectory("Fake", ValidManifest, copyTestAssembly: true);
+
+        var result = PluginDiscovery.Scan(root, "1.0.0");
+
+        Assert.Equal("fake", Assert.Single(result.Modules).Descriptor.Id);
+        Assert.Empty(result.Skipped);
+    }
+
+    [Fact]
     public void Scan_HostVersionMismatch_Skips()
     {
-        CreatePluginDirectory("aaa-wrongver", """
+        CreatePluginDirectory("fake", """
             { "id": "fake", "version": "1.0.0", "hostVersionRange": "2.x", "entryAssembly": "plugin.dll" }
             """);
 
@@ -145,7 +187,7 @@ public class PluginDiscoveryTests : IDisposable
     [Fact]
     public void Scan_MissingEntryAssembly_Skips()
     {
-        CreatePluginDirectory("aaa-nodll", ValidManifest);
+        CreatePluginDirectory("fake", ValidManifest);
 
         var result = PluginDiscovery.Scan(root, "1.0.0");
 
@@ -157,7 +199,7 @@ public class PluginDiscoveryTests : IDisposable
     [Fact]
     public void Scan_ValidPlugin_LoadsModule()
     {
-        CreatePluginDirectory("aaa-good", ValidManifest, copyTestAssembly: true);
+        CreatePluginDirectory("fake", ValidManifest, copyTestAssembly: true);
 
         var result = PluginDiscovery.Scan(root, "1.0.0");
 
@@ -165,25 +207,15 @@ public class PluginDiscoveryTests : IDisposable
         Assert.Equal("fake", module.Descriptor.Id);
         Assert.Equal("1.0.0", module.Descriptor.Version);
         Assert.Empty(result.Skipped);
-    }
-
-    [Fact]
-    public void Scan_DuplicateIdAcrossDirectories_FirstWinsSecondSkipped()
-    {
-        CreatePluginDirectory("aaa-first", ValidManifest, copyTestAssembly: true);
-        CreatePluginDirectory("zzz-second", ValidManifest, copyTestAssembly: true);
-
-        var result = PluginDiscovery.Scan(root, "1.0.0");
-
-        Assert.Equal("fake", Assert.Single(result.Modules).Descriptor.Id);
-        var skip = Assert.Single(result.Skipped);
-        Assert.Contains("already claimed", skip);
+        Assert.Empty(result.WebAssets);
     }
 
     [Fact]
     public void Scan_ModuleIdMismatchingManifest_Skips()
     {
-        CreatePluginDirectory("aaa-mismatch", """
+        // Directory name matches the manifest id; the loaded assembly exposes a different
+        // module id ("fake" vs manifest "other").
+        CreatePluginDirectory("other", """
             { "id": "other", "version": "1.0.0", "hostVersionRange": "1.x", "entryAssembly": "plugin.dll" }
             """, copyTestAssembly: true);
 
@@ -192,6 +224,128 @@ public class PluginDiscoveryTests : IDisposable
         Assert.Empty(result.Modules);
         var skip = Assert.Single(result.Skipped);
         Assert.Contains("does not match manifest id", skip);
+    }
+
+    [Fact]
+    public void Scan_WebEntryPoint_Valid_ReturnsAssets()
+    {
+        var directory = CreatePluginDirectory("fake", ManifestWithWeb("web/index.js"), copyTestAssembly: true);
+        CreateWebFile(directory, "index.js");
+
+        var result = PluginDiscovery.Scan(root, "1.0.0");
+
+        Assert.Single(result.Modules);
+        Assert.Empty(result.Skipped);
+        var assets = Assert.Single(result.WebAssets);
+        Assert.Equal("fake", assets.ModuleId);
+        Assert.Equal("index.js", assets.EntryPath);
+        Assert.Equal(Path.GetFullPath(Path.Combine(directory, "web")), assets.WebDirectory);
+    }
+
+    [Fact]
+    public void Scan_WebEntryPoint_NestedPath_KeepsRelativeEntryPath()
+    {
+        var directory = CreatePluginDirectory("fake", ManifestWithWeb("web/assets/app.js"), copyTestAssembly: true);
+        CreateWebFile(directory, Path.Combine("assets", "app.js"));
+
+        var result = PluginDiscovery.Scan(root, "1.0.0");
+
+        var assets = Assert.Single(result.WebAssets);
+        Assert.Equal("assets/app.js", assets.EntryPath);
+    }
+
+    [Fact]
+    public void Scan_WebEntryPoint_FileMissing_Skips()
+    {
+        CreatePluginDirectory("fake", ManifestWithWeb("web/missing.js"), copyTestAssembly: true);
+
+        var result = PluginDiscovery.Scan(root, "1.0.0");
+
+        Assert.Empty(result.Modules);
+        var skip = Assert.Single(result.Skipped);
+        Assert.Contains("webEntryPoint 'web/missing.js' not found", skip);
+    }
+
+    [Fact]
+    public void Scan_WebEntryPoint_Traversal_Skips()
+    {
+        CreatePluginDirectory("fake", ManifestWithWeb("web/../../secret.js"), copyTestAssembly: true);
+
+        var result = PluginDiscovery.Scan(root, "1.0.0");
+
+        Assert.Empty(result.Modules);
+        var skip = Assert.Single(result.Skipped);
+        Assert.Contains("must live inside the 'web' directory", skip);
+    }
+
+    [Fact]
+    public void Scan_WebEntryPoint_OutsideWeb_Skips()
+    {
+        var directory = CreatePluginDirectory("fake", ManifestWithWeb("index.js"), copyTestAssembly: true);
+        File.WriteAllText(Path.Combine(directory, "index.js"), "// outside web/");
+
+        var result = PluginDiscovery.Scan(root, "1.0.0");
+
+        Assert.Empty(result.Modules);
+        var skip = Assert.Single(result.Skipped);
+        Assert.Contains("must live inside the 'web' directory", skip);
+    }
+
+    [Fact]
+    public void Scan_WebEntryPoint_AbsolutePath_Skips()
+    {
+        CreatePluginDirectory("fake", ManifestWithWeb("/absolute.js"), copyTestAssembly: true);
+
+        var result = PluginDiscovery.Scan(root, "1.0.0");
+
+        Assert.Empty(result.Modules);
+        var skip = Assert.Single(result.Skipped);
+        Assert.Contains("must be a relative path", skip);
+    }
+
+    [Fact]
+    public void Scan_WebEntryPoint_Empty_Skips()
+    {
+        CreatePluginDirectory("fake", ManifestWithWeb(""), copyTestAssembly: true);
+
+        var result = PluginDiscovery.Scan(root, "1.0.0");
+
+        Assert.Empty(result.Modules);
+        var skip = Assert.Single(result.Skipped);
+        Assert.Contains("must not be empty", skip);
+    }
+
+    [Fact]
+    public void Scan_WebEntryPoint_PathologicalValue_SkipsWithoutCrash()
+    {
+        // Decision 5 promise: discovery never crashes the host. A control character inside
+        // webEntryPoint must yield a skip message — whether .NET rejects it during path
+        // resolution (validation catch) or the file simply does not exist.
+        CreatePluginDirectory("fake", ManifestWithWeb(@"web/\u0000index.js"), copyTestAssembly: true);
+
+        var result = PluginDiscovery.Scan(root, "1.0.0");
+
+        Assert.Empty(result.Modules);
+        var skip = Assert.Single(result.Skipped);
+        Assert.Contains("webEntryPoint", skip);
+        Assert.Empty(result.WebAssets);
+    }
+
+    [Fact]
+    public void Scan_WebAssetsNotLeakedWhenAssemblyLoadFails()
+    {
+        // Fail-soft invariant: web assets are advertised only for fully loaded modules.
+        // A broken assembly after valid web validation must skip without leaking assets.
+        var directory = CreatePluginDirectory("fake", ManifestWithWeb("web/index.js"), copyTestAssembly: false);
+        CreateWebFile(directory, "index.js");
+        File.WriteAllText(Path.Combine(directory, "plugin.dll"), "not a real assembly");
+
+        var result = PluginDiscovery.Scan(root, "1.0.0");
+
+        Assert.Empty(result.Modules);
+        var skip = Assert.Single(result.Skipped);
+        Assert.Contains("cannot load module", skip);
+        Assert.Empty(result.WebAssets);
     }
 
     [Fact]

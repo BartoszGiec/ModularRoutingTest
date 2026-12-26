@@ -2,10 +2,12 @@
 # Integration checks for the ModularRoutingTest API (backend/Api).
 # Starts an isolated instance on port 5090 and verifies endpoints,
 # module blocking (403), Sales plugin discovery (fail-closed 403),
-# validation and persistence across a restart.
-# Requirements: Git Bash, curl, dotnet SDK, taskkill/netstat (Windows);
-# sqlcmd is optional: without it the fail-closed scenario is skipped and
-# counted in the summary ("N skipped"), test-data cleanup is skipped too.
+# frontend asset discovery/serving (decision 18), validation and
+# persistence across a restart.
+# Requirements: Git Bash, curl, dotnet SDK, node/npm (Sales web build),
+# taskkill/netstat (Windows); sqlcmd is optional: without it the fail-closed
+# scenario is skipped and counted in the summary ("N skipped"), test-data
+# cleanup is skipped too.
 #
 # Usage: bash scripts/api-integration.sh
 # Overrides: BASE_URL, PORT, BUILD_DIR, SQLCMD_SERVER, SQLCMD_DB.
@@ -140,6 +142,33 @@ if [ ! -f "$PLUGINS_DIR/Sales/manifest.json" ] || [ ! -f "$PLUGINS_DIR/Sales/Sal
   exit 1
 fi
 
+log "== Building Sales frontend module into $PLUGINS_DIR/Sales/web"
+# The web build is the module's deployed layout (decision 7): vite emits index.js
+# into Plugins/Sales/web (emptyOutDir), which the host serves under /modules-static/.
+if ! command -v npm >/dev/null 2>&1; then
+  log "ERROR: npm is required to build the Sales frontend module"
+  exit 1
+fi
+SALES_WEB_DIR="$REPO_ROOT/modules/Sales/web"
+SALES_WEB_BUILD_LOG="$(dirname "$BUILD_DIR")/mrt-sales-web-build.log"
+# Always install (no node_modules guard): npm reconciles the tree with the committed
+# lockfile, so dependency changes cannot be masked by a stale node_modules.
+if ! (cd "$SALES_WEB_DIR" && npm install --no-audit --no-fund) >>"$SALES_WEB_BUILD_LOG" 2>&1; then
+  log "ERROR: npm install for modules/Sales/web failed; last lines:"
+  tail -20 "$SALES_WEB_BUILD_LOG"
+  exit 1
+fi
+if ! (cd "$SALES_WEB_DIR" && npm run build) >>"$SALES_WEB_BUILD_LOG" 2>&1; then
+  log "ERROR: Sales web build failed; last lines:"
+  tail -20 "$SALES_WEB_BUILD_LOG"
+  exit 1
+fi
+if [ ! -f "$PLUGINS_DIR/Sales/web/index.js" ]; then
+  log "ERROR: Sales web artifact missing after a successful build:"
+  ls "$PLUGINS_DIR/Sales/web" 2>/dev/null
+  exit 1
+fi
+
 log "== Starting instance #1"
 start_instance
 
@@ -202,10 +231,52 @@ if command -v sqlcmd >/dev/null 2>&1; then
 fi
 check_status "GET /api/sales/items returns 403 when the sales module is not enabled" 403 "$BASE_URL/api/sales/items"
 modules_body=$(curl -s "$BASE_URL/api/modules")
-case "$modules_body" in
-  *sales*) fail "GET /api/modules lists detected-but-not-installed 'sales'" ;;
-  *) pass "GET /api/modules does not list detected-but-not-installed 'sales'" ;;
-esac
+# Decision 18: /api/modules merges Modules rows with discovery — 'sales' appears as
+# disabled (no row until the task 07 upsert) together with its web entry point URL.
+check_body_contains "GET /api/modules lists detected 'sales' as disabled with its web entry point" \
+  "$modules_body" \
+  '"id":"sales","isEnabled":false,"webEntryPoint":"/modules-static/sales/index.js"'
+check_body_contains "GET /api/modules lists modules without web assets with webEntryPoint null" \
+  "$modules_body" \
+  '"id":"customers","isEnabled":true,"webEntryPoint":null'
+
+log "-- Sales web assets (static serving, decision 18)"
+# Serving is status-independent by design (task 06, decision D5): assets are not
+# sensitive; API routes and frontend route registration stay fail-closed.
+check_status "GET /modules-static/sales/index.js returns 200 while sales is disabled" 200 \
+  "$BASE_URL/modules-static/sales/index.js"
+served_body=$(curl -s "$BASE_URL/modules-static/sales/index.js")
+# Decision 17 regression guards: the artifact must read BOTH bridge halves — a single
+# reference would still pass when only one specifier leaked back to node_modules — and
+# stay small, because bundling React would blow past the cap (spike: 68 kB vs ~2 kB).
+check_body_contains "Served asset reads the react half of the bridge global" \
+  "$served_body" "globalThis.__MRT_HOST__.react"
+check_body_contains "Served asset reads the jsx half of the bridge global" \
+  "$served_body" "globalThis.__MRT_HOST__.jsx"
+asset_size=${#served_body}
+if [ "$asset_size" -lt 20000 ]; then
+  pass "Served asset size stays under the bundle-regression cap ($asset_size bytes)"
+else
+  fail "Served asset size is $asset_size bytes — React likely bundled into the artifact"
+fi
+content_type=$(curl -s -o /dev/null -w "%{content_type}" "$BASE_URL/modules-static/sales/index.js")
+if [ "$content_type" = "text/javascript" ]; then
+  pass "GET /modules-static/sales/index.js serves text/javascript"
+else
+  fail "GET /modules-static/sales/index.js content type (expected text/javascript, got '$content_type')"
+fi
+check_status "GET missing web asset returns 404" 404 "$BASE_URL/modules-static/sales/nope.js"
+check_status "GET assembly outside web/ is not served (404)" 404 "$BASE_URL/modules-static/sales/Sales.dll"
+check_status "GET unknown module static path returns 404" 404 "$BASE_URL/modules-static/nope/index.js"
+# --path-as-is sends the raw '../' sequence; Plugins/Sales/manifest.json exists one
+# level up, so a 200 here would mean the PhysicalFileProvider sandbox leaked.
+traversal_code=$(curl --path-as-is -s -o /dev/null -w "%{http_code}" \
+  "$BASE_URL/modules-static/sales/../manifest.json")
+if [ "$traversal_code" != "200" ]; then
+  pass "GET traversal outside web/ is refused ($traversal_code)"
+else
+  fail "GET traversal outside web/ returned 200 — sandbox breach"
+fi
 
 log "-- Fail-closed status (Modules row missing)"
 if command -v sqlcmd >/dev/null 2>&1; then

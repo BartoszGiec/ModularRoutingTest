@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fetchModuleStatuses, isModuleEnabled } from './statuses'
+import { fetchModuleStatuses, fetchModules, isModuleEnabled } from './statuses'
 
 describe('isModuleEnabled', () => {
   it('returns the mapped status for a known module', () => {
@@ -50,5 +50,37 @@ describe('fetchModuleStatuses', () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 503 })))
 
     await expect(fetchModuleStatuses()).rejects.toThrow('HTTP 503')
+  })
+})
+
+describe('fetchModules', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('maps the API payload including web entry points (decision 18)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => [
+          { id: 'customers', isEnabled: true },
+          { id: 'sales', isEnabled: false, webEntryPoint: '/modules-static/sales/index.js' },
+        ],
+      })),
+    )
+
+    const modules = await fetchModules()
+
+    expect(modules).toEqual([
+      { id: 'customers', isEnabled: true, webEntryPoint: null },
+      { id: 'sales', isEnabled: false, webEntryPoint: '/modules-static/sales/index.js' },
+    ])
+  })
+
+  it('throws on a non-OK response', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 503 })))
+
+    await expect(fetchModules()).rejects.toThrow('HTTP 503')
   })
 })

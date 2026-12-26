@@ -14,13 +14,35 @@ export function isModuleEnabled(statuses: ModuleStatuses | null, moduleId: strin
   return statuses?.get(moduleId) ?? false
 }
 
-export async function fetchModuleStatuses(): Promise<ModuleStatuses> {
+// One entry of GET /api/modules (spec decision 18): the backend merges Modules-table
+// rows with plugin discovery, so a discovered module without a row arrives as
+// isEnabled=false (fail-closed) together with its frontend entry point, if any.
+export type ModuleInfo = {
+  id: string
+  isEnabled: boolean
+  webEntryPoint: string | null
+}
+
+export async function fetchModules(): Promise<ModuleInfo[]> {
   const response = await fetch('/api/modules')
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`)
   }
-  const data = (await response.json()) as { id: string; isEnabled: boolean }[]
-  return new Map(data.map((module) => [module.id, module.isEnabled]))
+  const data = (await response.json()) as {
+    id: string
+    isEnabled: boolean
+    webEntryPoint?: string | null
+  }[]
+  return data.map((module) => ({
+    id: module.id,
+    isEnabled: module.isEnabled,
+    webEntryPoint: module.webEntryPoint ?? null,
+  }))
+}
+
+export async function fetchModuleStatuses(): Promise<ModuleStatuses> {
+  const modules = await fetchModules()
+  return new Map(modules.map((module) => [module.id, module.isEnabled]))
 }
 
 export async function updateModuleStatus(moduleId: string, isEnabled: boolean): Promise<void> {

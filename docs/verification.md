@@ -4,6 +4,8 @@ Wyniki domykającej weryfikacji prototypu routingu modułowego: testy jednostkow
 
 > **Update (milestone_02, zadanie 02 — 2026-12-26):** semantyka statusów zmieniona z fail-open na **fail-closed** (brak statusu = nieaktywny; decyzja 14 spec). Testy jednostkowe: **30/30** (routing 13 — m.in. konflikty ze ścieżkami Core, catch-all wyłączony z walidacji; statuses 5 — + `fetchModuleStatuses` z mockowanym fetch, ścieżka bannera); integracja: **26/26** (+ samonaprawczy scenariusz: przechwycenie `IsEnabled`, brak wiersza → 403, restore z weryfikacją → 200; licznik `skipped` w summary przy braku `sqlcmd`). Po review trzech agentów ( łaty A+C+D; B — banner poza `AppShell` — odłożone jako świadome „as-is"). Sekcje poniżej opisują stan na koniec milestone_01.
 
+> **Update (milestone_02, zadanie 06 — 2026-12-26):** runtime ładowanie modułów FE (decyzje 16-18). Sales = pierwszy moduł ładowany dynamicznie (spike → **global bridge**: artefakt bez gołych importów, React hosta przez `window.__MRT_HOST__`); `GET /api/modules` scala wiersze DB z discovery (plugin bez wiersza = nieaktywny + `webEntryPoint`); `Plugins/<Id>/web/` serwowane statycznie pod `/modules-static/<Id>/` (niezależnie od statusu; `PhysicalFileProvider` = sandbox, traversal 404); Vite proxy obejmuje `/modules-static` (cel: `MRT_API_PROXY`). Walidacja nazwa katalogu vs `manifest.Id` (odłożenie zad. 04) — case-insensitive. Testy backendu: **77/77** (+2: patologiczny `webEntryPoint` bez crashu hosta, brak wycieku `WebAssets` przy nieudanym ładowaniu assembly); testy FE: **53/53** (6 plików; +15 `runtimeLoader`, +5 `findRouteConflict`, +2 `fetchModules`, +1 kontrakt `hostBridge`); integracja: **38/38** (+10: merge `/api/modules`, static serving, sandbox, traversal, dwukierunkowe asercje mostka + limit rozmiaru artefaktu). Pełny browser-look modułu runtime wymaga wiersza `sales` w DB (instalacja — zadanie 07).
+
 ## 1. Testy jednostkowe (vitest)
 
 `npm test` — **25/25** (4 pliki):
@@ -51,6 +53,6 @@ Zweryfikowano w przeglądarce (2026-12-23): trasa `/notes` renderuje się, pozyc
 
 ## Ograniczenia weryfikacji
 
-- Skrypt integracyjny wymaga Git Bash, curl, .NET SDK oraz `taskkill`/`netstat` (Windows); `sqlcmd` jest opcjonalny (czyszczenie danych testowych).
+- Skrypt integracyjny wymaga Git Bash, curl, .NET SDK, Node.js/npm (build modułu web Sales) oraz `taskkill`/`netstat` (Windows); `sqlcmd` jest opcjonalny (czyszczenie danych testowych).
 - Scenariusz przeglądarkowy pokrywa ścieżki przychylne; przypadki błędów opisuje `docs/edge-cases.md`.
 - Brak frameworka E2E (np. Playwright) i testów renderowania React — w prototypie: testy jednostkowe logiki + curl + scenariusz manualny.

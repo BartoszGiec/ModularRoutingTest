@@ -2,5 +2,6 @@
   "id": "sales",
   "version": "1.0.0",
   "hostVersionRange": "1.x",
-  "entryAssembly": "Sales.dll"
+  "entryAssembly": "Sales.dll",
+  "webEntryPoint": "web/index.js"
 }

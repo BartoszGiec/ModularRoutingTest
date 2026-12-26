@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { FrontendModule } from './module'
 import { registerModule, resetRegistry } from './registry'
-import { getMergedModuleRoutes } from './routing'
+import { findRouteConflict, getMergedModuleRoutes } from './routing'
 
 function createModule(id: string, routes: FrontendModule['routes']): FrontendModule {
   return { id, routes, menu: [] }
@@ -130,5 +130,49 @@ describe('getMergedModuleRoutes', () => {
     registerModule(createModule('alpha', [{ path: '*', element: null }]))
 
     expect(() => getMergedModuleRoutes(enabled('alpha'))).not.toThrow()
+  })
+})
+
+describe('findRouteConflict', () => {
+  beforeEach(() => {
+    resetRegistry()
+  })
+
+  it('returns null when the candidate fits Core and registered modules', () => {
+    registerModule(createModule('alpha', [{ path: '/alpha', element: null }]))
+
+    const candidate = createModule('runtime', [{ path: '/sales', element: null }])
+
+    expect(findRouteConflict(candidate)).toBeNull()
+  })
+
+  it('detects a conflict with a Core path', () => {
+    const candidate = createModule('runtime', [{ path: '/modules', element: null }])
+
+    expect(findRouteConflict(candidate)).toBe('/modules')
+  })
+
+  it('detects a conflict with a registered module path, regardless of its status', () => {
+    // alpha is disabled (fail-closed) — occupancy is checked anyway, because enabling
+    // it later must not introduce a silent conflict.
+    registerModule(createModule('alpha', [{ path: '/shared', element: null }]))
+    const candidate = createModule('runtime', [{ path: '/shared', element: null }])
+
+    expect(findRouteConflict(candidate)).toBe('/shared')
+  })
+
+  it('ignores paths claimed by the candidate itself (same id)', () => {
+    registerModule(createModule('runtime', [{ path: '/x', element: null }]))
+    const candidate = createModule('runtime', [{ path: '/x', element: null }])
+
+    expect(findRouteConflict(candidate)).toBeNull()
+  })
+
+  it('detects a conflict inside nested candidate routes', () => {
+    const candidate = createModule('runtime', [
+      { path: '/x', element: null, children: [{ path: '/modules', element: null }] },
+    ])
+
+    expect(findRouteConflict(candidate)).toBe('/modules')
   })
 })
