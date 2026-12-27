@@ -22,6 +22,19 @@ public sealed class SalesItemStore(Func<string> connectionStringFactory)
         return items;
     }
 
+    public SalesItem? Get(int id)
+    {
+        using var connection = new SqlConnection(connectionStringFactory());
+        using var command = new SqlCommand("SELECT Id, Name, Price FROM SalesItems WHERE Id = @id", connection);
+        command.Parameters.AddWithValue("@id", id);
+        connection.Open();
+        using var reader = command.ExecuteReader();
+
+        return reader.Read()
+            ? new SalesItem(reader.GetInt32(0), reader.GetString(1), reader.GetDecimal(2))
+            : null;
+    }
+
     public SalesItem Add(string name, decimal price)
     {
         using var connection = new SqlConnection(connectionStringFactory());

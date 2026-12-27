@@ -139,4 +139,17 @@ public class SalesModuleTests : IAsyncLifetime
         using var response = await client.PostAsync($"{_baseUrl}/api/sales/items", content);
         return (int)response.StatusCode;
     }
+
+    [Theory]
+    [InlineData("abc")]
+    [InlineData("1.5")]
+    public async Task Get_NonNumericId_Returns404(string id)
+    {
+        // The {id:int} route constraint rejects non-integer ids during route matching, before
+        // the handler runs — so this is testable without a database (same lazy-connection
+        // seam as the 400 tests above).
+        using var client = new HttpClient();
+        using var response = await client.GetAsync($"{_baseUrl}/api/sales/items/{id}");
+        Assert.Equal(404, (int)response.StatusCode);
+    }
 }

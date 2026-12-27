@@ -303,10 +303,28 @@ check_status "PATCH sales enabled returns 200" 200 \
 check_status "GET /api/sales/items returns 200 once enabled (SalesItems table present)" 200 "$BASE_URL/api/sales/items"
 sales_body=$(curl -s "$BASE_URL/api/sales/items")
 check_body_contains "GET /api/sales/items serves the migration seed data" "$sales_body" "Licencja"
+# Sales panel parity task (.scratch/sales-panel): the detail-page endpoint (GET by id,
+# mirrored on the built-in modules) and the add-sale POST the /sales/new form calls.
+# The item id comes from the seeded list captured above.
+first_item_id=$(printf '%s\n' "$sales_body" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
+if [ -n "$first_item_id" ]; then
+  check_status "GET /api/sales/items/{id} returns 200 for an existing item" 200 \
+    "$BASE_URL/api/sales/items/$first_item_id"
+  item_body=$(curl -s "$BASE_URL/api/sales/items/$first_item_id")
+  check_body_contains "GET /api/sales/items/{id} serves the item fields" \
+    "$item_body" "\"id\":$first_item_id,\"name\""
+else
+  fail "sales lifecycle: could not parse an item id from the list (empty SalesItems?)"
+fi
+check_status "GET /api/sales/items/999999 returns 404 for a missing item" 404 "$BASE_URL/api/sales/items/999999"
+check_status "POST /api/sales/items valid returns 201 (the /sales/new form path)" 201 \
+  -X POST "$BASE_URL/api/sales/items" -H "Content-Type: application/json" \
+  -d '{"name":"Script Sale","price":9.99}'
 check_status "PATCH sales disabled returns 200" 200 \
   -X PATCH "$BASE_URL/api/modules/sales" -H "Content-Type: application/json" \
   -d '{"isEnabled":false}'
 check_status "GET /api/sales/items returns 403 when disabled again" 403 "$BASE_URL/api/sales/items"
+check_status "GET sales item by id returns 403 when disabled" 403 "$BASE_URL/api/sales/items/1"
 
 log "-- Sales web assets (static serving, decision 18)"
 # Serving is status-independent by design (task 06, decision D5): assets are not
@@ -314,13 +332,18 @@ log "-- Sales web assets (static serving, decision 18)"
 check_status "GET /modules-static/sales/index.js returns 200 while sales is disabled" 200 \
   "$BASE_URL/modules-static/sales/index.js"
 served_body=$(curl -s "$BASE_URL/modules-static/sales/index.js")
-# Decision 17 regression guards: the artifact must read BOTH bridge halves — a single
-# reference would still pass when only one specifier leaked back to node_modules — and
-# stay small, because bundling React would blow past the cap (spike: 68 kB vs ~2 kB).
+# Decision 17 regression guards: the artifact must read ALL FOUR bridge halves — a single
+# reference would still pass when one specifier leaked back to node_modules — and stay
+# small, because bundling React would blow past the cap (spike: 68 kB vs ~2 kB). A leaked
+# react-router is small enough to slip under the size cap, so its needle is checked too.
 check_body_contains "Served asset reads the react half of the bridge global" \
   "$served_body" "globalThis.__MRT_HOST__.react"
 check_body_contains "Served asset reads the jsx half of the bridge global" \
   "$served_body" "globalThis.__MRT_HOST__.jsx"
+check_body_contains "Served asset reads the router half of the bridge global" \
+  "$served_body" "globalThis.__MRT_HOST__.router"
+check_body_contains "Served asset reads the ui half of the bridge global" \
+  "$served_body" "globalThis.__MRT_HOST__.ui"
 asset_size=${#served_body}
 if [ "$asset_size" -lt 20000 ]; then
   pass "Served asset size stays under the bundle-regression cap ($asset_size bytes)"
@@ -423,6 +446,7 @@ fi
 log "-- Restore state"
 sql "DELETE FROM Customers WHERE Email IN ('$MARKER_EMAIL', 'script-check@mrt.local')"
 sql "DELETE FROM Products WHERE Name = 'Script Product'"
+sql "DELETE FROM SalesItems WHERE Name = 'Script Sale'"
 sql "DELETE FROM Modules WHERE Name = 'orphanprobe'"
 check_status "PATCH products enabled again returns 200" 200 \
   -X PATCH "$BASE_URL/api/modules/products" -H "Content-Type: application/json" \

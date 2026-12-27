@@ -31,6 +31,13 @@ public sealed class SalesModule : IModule
 
         endpoints.MapGet("/api/sales/items", () => Results.Json(store.GetAll()));
 
+        // Detail-page endpoint, shaped like the built-in modules' (CustomersModule:
+        // Results.Json or Results.NotFound) — the Sales frontend reads it at /sales/:itemId.
+        endpoints.MapGet("/api/sales/items/{id:int}", (int id) =>
+            store.Get(id) is SalesItem item
+                ? Results.Json(item)
+                : Results.NotFound());
+
         endpoints.MapPost("/api/sales/items", (CreateSalesItemRequest request) =>
         {
             // Same price semantics as the built-in ProductsModule (price must be positive).

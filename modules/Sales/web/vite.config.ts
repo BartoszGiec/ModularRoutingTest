@@ -7,8 +7,16 @@ import react from '@vitejs/plugin-react'
 // import (frontend/src/core/hostBridge.ts). One shared React instance by construction;
 // the artifact loads via import() from /modules-static/<id>/ with no import maps and no
 // host bundler configuration changes.
+//
+// Sales panel parity task (.scratch/sales-panel/spec.md): decision 17 re-opened with user
+// consent — the bridge also carries '@mantine/core' (curated component subset) and
+// 'react-router' (useParams, useNavigate). Both resolve to host instances, so versions
+// stay coupled to the host bundle; the module's devDependencies carry types only and the
+// artifact never bundles them (size cap in scripts/api-integration.sh guards this).
 const BRIDGE_REACT = 'react'
 const BRIDGE_JSX_RUNTIME = 'react/jsx-runtime'
+const BRIDGE_MANTINE = '@mantine/core'
+const BRIDGE_ROUTER = 'react-router'
 const VIRTUAL_PREFIX = '\0mrt-bridge:'
 
 function hostBridgePlugin() {
@@ -19,7 +27,12 @@ function hostBridgePlugin() {
     // 'pre' the whole React library gets bundled into the module artifact).
     enforce: 'pre' as const,
     resolveId(source: string) {
-      if (source === BRIDGE_REACT || source === BRIDGE_JSX_RUNTIME) {
+      if (
+        source === BRIDGE_REACT ||
+        source === BRIDGE_JSX_RUNTIME ||
+        source === BRIDGE_MANTINE ||
+        source === BRIDGE_ROUTER
+      ) {
         return VIRTUAL_PREFIX + source
       }
       if (source === 'react-dom' || source === 'react-dom/client') {
@@ -49,6 +62,29 @@ function hostBridgePlugin() {
           'export const useCallback = h.useCallback;',
           'export const createElement = h.createElement;',
           'export const Fragment = h.Fragment;',
+        ].join('\n')
+      }
+      // The subset must match HostBridge.router / HostBridge.ui in frontend/src/core/hostBridge.ts
+      // (contract pinned by frontend/src/core/hostBridge.test.ts).
+      if (id === VIRTUAL_PREFIX + BRIDGE_ROUTER) {
+        return [
+          'const router = globalThis.__MRT_HOST__.router;',
+          'export const useNavigate = router.useNavigate;',
+          'export const useParams = router.useParams;',
+        ].join('\n')
+      }
+      if (id === VIRTUAL_PREFIX + BRIDGE_MANTINE) {
+        return [
+          'const ui = globalThis.__MRT_HOST__.ui;',
+          'export const Badge = ui.Badge;',
+          'export const Button = ui.Button;',
+          'export const Group = ui.Group;',
+          'export const Paper = ui.Paper;',
+          'export const Stack = ui.Stack;',
+          'export const Table = ui.Table;',
+          'export const Text = ui.Text;',
+          'export const TextInput = ui.TextInput;',
+          'export const Title = ui.Title;',
         ].join('\n')
       }
       return null

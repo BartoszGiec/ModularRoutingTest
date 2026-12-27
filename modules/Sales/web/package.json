@@ -3,11 +3,12 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Frontend module of the Sales plugin — independent build loaded by the host at runtime (milestone_02, task 06). devDependencies cover types only (@types/react for JSX, react-router for the RouteObject type); runtime imports of shared host packages are replaced by the bridge plugin (see vite.config.ts) — react is never resolved from node_modules and the host provides the runtime instance.",
+  "description": "Frontend module of the Sales plugin — independent build loaded by the host at runtime (milestone_02, task 06). devDependencies cover types only (@types/react for JSX, react-router for route types, @mantine/core for component types — Sales panel parity task); runtime imports of shared host packages are replaced by the bridge plugin (see vite.config.ts) — react, @mantine/core and react-router are never resolved from node_modules into the artifact; the host provides the runtime instances (frontend/src/core/hostBridge.ts).",
   "scripts": {
     "build": "vite build"
   },
   "devDependencies": {
+    "@mantine/core": "^9.9.1",
     "@types/react": "^19.3.4",
     "@vitejs/plugin-react": "6.4.0",
     "react-router": "^8.5.5",
